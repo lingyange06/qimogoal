@@ -9,6 +9,7 @@ import {
   Clock,
   CornerDownRight,
   Database,
+  Lock,
   Plus,
   Trash2,
 } from 'lucide-react';
@@ -31,6 +32,27 @@ import {
 } from './storage';
 import { OverviewTab } from './components/OverviewTab';
 import { BackupTab } from './components/BackupTab';
+import { LockScreen } from './components/LockScreen';
+
+const SESSION_AUTH_KEY = 'qimogoal_auth_session_v1';
+const REMEMBER_AUTH_KEY = 'qimogoal_auth_remember_v1';
+
+function checkInitialUnlocked(): boolean {
+  try {
+    if (sessionStorage.getItem(SESSION_AUTH_KEY) === '1') return true;
+    const raw = localStorage.getItem(REMEMBER_AUTH_KEY);
+    if (raw) {
+      const expiresAt = Number(raw);
+      if (Number.isFinite(expiresAt) && Date.now() < expiresAt) {
+        return true;
+      }
+      localStorage.removeItem(REMEMBER_AUTH_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return false;
+}
 
 type ActiveTab = 'daily' | 'overview' | 'backup';
 
@@ -48,6 +70,7 @@ function getTimeGreeting(): string {
 }
 
 export function App() {
+  const [unlocked, setUnlocked] = useState<boolean>(() => checkInitialUnlocked());
   const todayKey = useMemo(() => formatDateKey(new Date()), []);
   const [selectedDate, setSelectedDate] = useState<string>(todayKey);
   const [activeTab, setActiveTab] = useState<ActiveTab>('daily');
@@ -323,6 +346,35 @@ export function App() {
 
   const currentReflection = store.reflections[selectedDate]?.note || '';
 
+  const handleUnlock = (remember7Days: boolean) => {
+    try {
+      sessionStorage.setItem(SESSION_AUTH_KEY, '1');
+      if (remember7Days) {
+        const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+        localStorage.setItem(REMEMBER_AUTH_KEY, String(Date.now() + sevenDaysMs));
+      } else {
+        localStorage.removeItem(REMEMBER_AUTH_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    setUnlocked(true);
+  };
+
+  const handleLock = () => {
+    try {
+      sessionStorage.removeItem(SESSION_AUTH_KEY);
+      localStorage.removeItem(REMEMBER_AUTH_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    setUnlocked(false);
+  };
+
+  if (!unlocked) {
+    return <LockScreen onUnlock={handleUnlock} />;
+  }
+
   return (
     <div className="app-shell">
       {/* Top Shell Bar */}
@@ -397,7 +449,27 @@ export function App() {
                   回到今天
                 </button>
               )}
+              <button
+                type="button"
+                className="icon-btn"
+                title="锁定退出"
+                onClick={handleLock}
+                aria-label="锁定退出"
+              >
+                <Lock size={14} />
+              </button>
             </div>
+          )}
+          {activeTab !== 'daily' && (
+            <button
+              type="button"
+              className="icon-btn"
+              title="锁定退出"
+              onClick={handleLock}
+              aria-label="锁定退出"
+            >
+              <Lock size={14} />
+            </button>
           )}
         </div>
       </header>
