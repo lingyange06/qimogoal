@@ -1,6 +1,39 @@
-import type { QimoGoalStore } from './types';
+import type { ExamSubject, QimoGoalStore } from './types';
 
-const STORAGE_KEY = 'qimogoal_store_v1';
+const STORAGE_KEY = 'qimogoal_store_v2';
+
+export const FIXED_EXAMS: ExamSubject[] = [
+  {
+    id: 'exam-maogai',
+    name: '毛泽东思想和中国特色社会主义理论体系概论',
+    shortName: '毛概',
+    examDate: '2026-12-27',
+    timeRange: '14:30-16:30',
+    location: '公共教学楼A座408',
+    shortLocation: 'A座408',
+    seatNumber: '82',
+  },
+  {
+    id: 'exam-discrete',
+    name: '离散数学',
+    shortName: '离散数学',
+    examDate: '2027-01-04',
+    timeRange: '14:00-16:00',
+    location: '公共教学楼A座407',
+    shortLocation: 'A座407',
+    seatNumber: '20',
+  },
+  {
+    id: 'exam-arch',
+    name: '计算机组成原理',
+    shortName: '计算机组成原理',
+    examDate: '2027-01-08',
+    timeRange: '08:30-10:30',
+    location: '公共教学楼A座110',
+    shortLocation: 'A座110',
+    seatNumber: '118',
+  },
+];
 
 export function formatDateKey(date: Date): string {
   const y = date.getFullYear();
@@ -40,70 +73,37 @@ export function formatChineseDate(dateKey: string): {
 
 export function createSeedStore(todayKey: string): QimoGoalStore {
   const yesterdayKey = shiftDateKey(todayKey, -1);
-  const twoDaysAgoKey = shiftDateKey(todayKey, -2);
-  const threeDaysAgoKey = shiftDateKey(todayKey, -3);
 
   return {
-    version: 1,
+    version: 2,
     isDemoData: true,
-    exams: [
-      {
-        id: 'exam-math',
-        name: '高等数学（上）',
-        examDate: shiftDateKey(todayKey, 16),
-        roomOrNote: '重点：中值定理、定积分应用',
-        targetScore: '90+',
-      },
-      {
-        id: 'exam-eng',
-        name: '大学英语四级 / 期末',
-        examDate: shiftDateKey(todayKey, 20),
-        roomOrNote: '每天保持 1 篇阅读 + 听力精听',
-        targetScore: '85+',
-      },
-      {
-        id: 'exam-cs',
-        name: '数据结构与算法',
-        examDate: shiftDateKey(todayKey, 24),
-        roomOrNote: '树与图遍历、动态规划模板',
-        targetScore: '90+',
-      },
-    ],
+    exams: FIXED_EXAMS,
     goals: [
       {
         id: 'g-1',
         date: todayKey,
-        title: '完成高数第三章中值定理 12 道典型例题',
-        subject: '高等数学（上）',
+        title: '整理毛概第 1-4 章核心考点与简答题框架',
+        subject: '毛概',
         completed: true,
-        estimatedMinutes: 90,
+        estimatedMinutes: 60,
         createdAt: new Date().toISOString(),
       },
       {
         id: 'g-2',
         date: todayKey,
-        title: '精听 2 套英语真题长对话并整理生词',
-        subject: '大学英语四级 / 期末',
-        completed: true,
-        estimatedMinutes: 45,
+        title: '完成离散数学命题逻辑与谓词推理 10 道典型题',
+        subject: '离散数学',
+        completed: false,
+        estimatedMinutes: 75,
         createdAt: new Date().toISOString(),
       },
       {
         id: 'g-3',
         date: todayKey,
-        title: '手写一遍 Dijkstra 与 Prim 算法代码实现',
-        subject: '数据结构与算法',
+        title: '复习计组定点原码/补码加减乘除与 IEEE 754 浮点数表示',
+        subject: '计算机组成原理',
         completed: false,
-        estimatedMinutes: 60,
-        createdAt: new Date().toISOString(),
-      },
-      {
-        id: 'g-4',
-        date: todayKey,
-        title: '整理本周高数错题本（泰勒展开部分）',
-        subject: '高等数学（上）',
-        completed: false,
-        estimatedMinutes: 40,
+        estimatedMinutes: 90,
         createdAt: new Date().toISOString(),
       },
     ],
@@ -111,43 +111,19 @@ export function createSeedStore(todayKey: string): QimoGoalStore {
       {
         id: 'l-1',
         date: todayKey,
-        content: '复习罗尔定理、拉格朗日定理构造辅助函数的 5 种常见套路，独立完成课后习题 1-12。',
-        subject: '高等数学（上）',
-        minutes: 95,
-        takeaway: '遇到 f\'(x)+g\'(x)f(x) 形式优先联想指数函数构造法。',
+        content: '背诵并默写毛概前四章重要时间节点与历史意义对照表。',
+        subject: '毛概',
+        minutes: 65,
+        takeaway: '按时间线串联记忆比死记硬背段落效率高很多。',
         createdAt: new Date().toISOString(),
       },
       {
         id: 'l-2',
-        date: todayKey,
-        content: '完成 2024 年 6 月听力 Section A/B 精听与跟读，复盘连读失分点。',
-        subject: '大学英语四级 / 期末',
-        minutes: 50,
-        takeaway: '转折词 but / however 后紧跟的句子基本是选项答案所在。',
-        createdAt: new Date().toISOString(),
-      },
-      {
-        id: 'l-3',
         date: yesterdayKey,
-        content: '梳理二叉树非递归遍历（前序/中序/后序）与层序遍历模板。',
-        subject: '数据结构与算法',
-        minutes: 110,
-        createdAt: new Date().toISOString(),
-      },
-      {
-        id: 'l-4',
-        date: twoDaysAgoKey,
-        content: '极限计算七种未定式专项训练（洛必达 + 泰勒公式对比）。',
-        subject: '高等数学（上）',
-        minutes: 130,
-        createdAt: new Date().toISOString(),
-      },
-      {
-        id: 'l-5',
-        date: threeDaysAgoKey,
-        content: '背诵高频写作模板句型 15 句，完成两篇议论文提纲。',
-        subject: '大学英语四级 / 期末',
-        minutes: 75,
+        content: '梳理计算机组成原理存储系统层次结构与 Cache 地址映射计算题。',
+        subject: '计算机组成原理',
+        minutes: 100,
+        takeaway: '组相联映射的 Tag / Index / Offset 位数切分一定要先看主存块大小。',
         createdAt: new Date().toISOString(),
       },
     ],
@@ -155,18 +131,9 @@ export function createSeedStore(todayKey: string): QimoGoalStore {
       {
         id: 'u-1',
         originDate: yesterdayKey,
-        title: '补做线性代数矩阵特征值课后题 3.4 节第 6、8 题',
-        subject: '高等数学（上）',
-        reason: '昨晚时间不够，特征向量正交化步骤还需再核对',
-        resolved: false,
-        createdAt: new Date().toISOString(),
-      },
-      {
-        id: 'u-2',
-        originDate: twoDaysAgoKey,
-        title: '复盘 KMP 算法 next 数组推导过程',
-        subject: '数据结构与算法',
-        reason: '前缀后缀最长公共长度边界条件容易写错',
+        title: '补做离散数学图论欧拉图与哈密顿图判定练习题',
+        subject: '离散数学',
+        reason: '充要条件与必要条件容易混淆，需对照例题再过一遍',
         resolved: false,
         createdAt: new Date().toISOString(),
       },
@@ -174,7 +141,7 @@ export function createSeedStore(todayKey: string): QimoGoalStore {
     reflections: {
       [todayKey]: {
         date: todayKey,
-        note: '上午高数效率很高，建议明天继续保持早上先啃数学硬骨头；晚上数据结构图论代码要动手敲一遍，不能只看书。',
+        note: '距离毛概首场考试还有不到三周，每天保持毛概背诵 + 一门理科刷题的节奏。',
         updatedAt: new Date().toISOString(),
       },
     },
@@ -183,9 +150,9 @@ export function createSeedStore(todayKey: string): QimoGoalStore {
 
 export function createEmptyStore(): QimoGoalStore {
   return {
-    version: 1,
+    version: 2,
     isDemoData: false,
-    exams: [],
+    exams: FIXED_EXAMS,
     goals: [],
     logs: [],
     unfinished: [],
@@ -206,9 +173,9 @@ export function loadStore(todayKey: string): QimoGoalStore {
       return createSeedStore(todayKey);
     }
     return {
-      version: 1,
+      version: 2,
       isDemoData: Boolean(parsed.isDemoData),
-      exams: Array.isArray(parsed.exams) ? parsed.exams : [],
+      exams: Array.isArray(parsed.exams) && parsed.exams.length > 0 ? parsed.exams : FIXED_EXAMS,
       goals: Array.isArray(parsed.goals) ? parsed.goals : [],
       logs: Array.isArray(parsed.logs) ? parsed.logs : [],
       unfinished: Array.isArray(parsed.unfinished) ? parsed.unfinished : [],

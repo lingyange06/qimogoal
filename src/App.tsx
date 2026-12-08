@@ -14,7 +14,6 @@ import {
   Trash2,
 } from 'lucide-react';
 import type {
-  ExamSubject,
   QimoGoalStore,
   StudyGoal,
   StudyLogEntry,
@@ -24,6 +23,7 @@ import {
   createEmptyStore,
   createSeedStore,
   diffDaysBetween,
+  FIXED_EXAMS,
   formatChineseDate,
   formatDateKey,
   loadStore,
@@ -33,6 +33,8 @@ import {
 import { OverviewTab } from './components/OverviewTab';
 import { BackupTab } from './components/BackupTab';
 import { LockScreen } from './components/LockScreen';
+
+type ActiveTab = 'daily' | 'overview' | 'backup';
 
 const SESSION_AUTH_KEY = 'qimogoal_auth_session_v1';
 const REMEMBER_AUTH_KEY = 'qimogoal_auth_remember_v1';
@@ -54,8 +56,6 @@ function checkInitialUnlocked(): boolean {
   return false;
 }
 
-type ActiveTab = 'daily' | 'overview' | 'backup';
-
 function uid(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
@@ -76,18 +76,24 @@ export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('daily');
   const [store, setStore] = useState<QimoGoalStore>(() => loadStore(todayKey));
 
+  const subjectPills = useMemo(
+    () => (store.exams.length > 0 ? store.exams : FIXED_EXAMS).map((e) => e.shortName),
+    [store.exams]
+  );
+
   // Form states for Daily Workspace
+  const [goalFilter, setGoalFilter] = useState<string>('全部');
   const [goalTitle, setGoalTitle] = useState('');
-  const [goalSubject, setGoalSubject] = useState('');
+  const [goalSubject, setGoalSubject] = useState<string>(subjectPills[0] || '毛概');
   const [goalMinutes, setGoalMinutes] = useState('45');
 
   const [logContent, setLogContent] = useState('');
-  const [logSubject, setLogSubject] = useState('');
+  const [logSubject, setLogSubject] = useState<string>(subjectPills[0] || '毛概');
   const [logMinutes, setLogMinutes] = useState('60');
   const [logTakeaway, setLogTakeaway] = useState('');
 
   const [unfinishedTitle, setUnfinishedTitle] = useState('');
-  const [unfinishedSubject, setUnfinishedSubject] = useState('');
+  const [unfinishedSubject, setUnfinishedSubject] = useState<string>(subjectPills[0] || '毛概');
   const [unfinishedReason, setUnfinishedReason] = useState('');
   const [showResolved, setShowResolved] = useState(false);
 
@@ -95,23 +101,17 @@ export function App() {
     saveStore(store);
   }, [store]);
 
-  const subjectOptions = useMemo(() => {
-    const names = store.exams.map((e) => e.name);
-    if (!names.includes('通用复习')) names.push('通用复习');
-    return names;
-  }, [store.exams]);
-
-  useEffect(() => {
-    const fallback = subjectOptions[0] || '通用复习';
-    if (!goalSubject || !subjectOptions.includes(goalSubject)) setGoalSubject(fallback);
-    if (!logSubject || !subjectOptions.includes(logSubject)) setLogSubject(fallback);
-    if (!unfinishedSubject || !subjectOptions.includes(unfinishedSubject)) setUnfinishedSubject(fallback);
-  }, [subjectOptions, goalSubject, logSubject, unfinishedSubject]);
-
   // Derived data for selectedDate
   const dayGoals = useMemo(
     () => store.goals.filter((g) => g.date === selectedDate),
     [store.goals, selectedDate]
+  );
+  const visibleGoals = useMemo(
+    () =>
+      goalFilter === '全部'
+        ? dayGoals
+        : dayGoals.filter((g) => g.subject === goalFilter),
+    [dayGoals, goalFilter]
   );
   const completedGoalsCount = dayGoals.filter((g) => g.completed).length;
   const goalProgressPct =
@@ -141,13 +141,18 @@ export function App() {
     [store.unfinished]
   );
 
-  const nearestExam = useMemo(() => {
-    const upcoming = store.exams
-      .map((e) => ({ ...e, daysLeft: diffDaysBetween(todayKey, e.examDate) }))
-      .filter((e) => e.daysLeft >= 0)
-      .sort((a, b) => a.daysLeft - b.daysLeft);
-    return upcoming[0] || null;
-  }, [store.exams, todayKey]);
+  const sortedExams = useMemo(
+    () =>
+      [...store.exams]
+        .map((e) => ({ ...e, daysLeft: diffDaysBetween(todayKey, e.examDate) }))
+        .sort((a, b) => a.examDate.localeCompare(b.examDate)),
+    [store.exams, todayKey]
+  );
+
+  const nearestExam = useMemo(
+    () => sortedExams.find((e) => e.daysLeft >= 0) || null,
+    [sortedExams]
+  );
 
   const dateInfo = formatChineseDate(selectedDate);
   const isToday = selectedDate === todayKey;
@@ -159,15 +164,12 @@ export function App() {
     }
     if (nearestExam) {
       if (nearestExam.daysLeft === 0) {
-        return `${greet}，今天是「${nearestExam.name}」考试日，沉着应考。`;
+        return `${greet}，今天是「${nearestExam.shortName}」考试日，沉着应考。`;
       }
-      return `${greet}，距离「${nearestExam.name}」还有 ${nearestExam.daysLeft} 天。`;
+      return `${greet}，距离「${nearestExam.shortName}」还有 ${nearestExam.daysLeft} 天。`;
     }
-    if (dayGoals.length > 0) {
-      return `${greet}，今日已设定 ${dayGoals.length} 项备考目标。`;
-    }
-    return `${greet}，写下今天的第一个备考目标。`;
-  }, [isToday, dateInfo.short, nearestExam, dayGoals.length]);
+    return `${greet}，三门期末科目已就绪，保持每日节奏。`;
+  }, [isToday, dateInfo.short, nearestExam]);
 
   // Handlers
   const handleAddGoal = (e: React.FormEvent) => {
@@ -178,7 +180,7 @@ export function App() {
       id: uid('goal'),
       date: selectedDate,
       title: goalTitle.trim(),
-      subject: goalSubject || '通用复习',
+      subject: goalSubject || subjectPills[0],
       completed: false,
       estimatedMinutes: Number.isFinite(mins) && mins > 0 ? mins : undefined,
       createdAt: new Date().toISOString(),
@@ -231,7 +233,7 @@ export function App() {
       id: uid('log'),
       date: selectedDate,
       content: logContent.trim(),
-      subject: logSubject || '通用复习',
+      subject: logSubject || subjectPills[0],
       minutes: Number.isFinite(mins) && mins > 0 ? mins : 30,
       takeaway: logTakeaway.trim() || undefined,
       createdAt: new Date().toISOString(),
@@ -259,7 +261,7 @@ export function App() {
       id: uid('unf'),
       originDate: selectedDate,
       title: unfinishedTitle.trim(),
-      subject: unfinishedSubject || '通用复习',
+      subject: unfinishedSubject || subjectPills[0],
       reason: unfinishedReason.trim() || undefined,
       resolved: false,
       createdAt: new Date().toISOString(),
@@ -329,21 +331,6 @@ export function App() {
     }));
   };
 
-  const handleAddExam = (exam: Omit<ExamSubject, 'id'>) => {
-    setStore((prev) => ({
-      ...prev,
-      isDemoData: false,
-      exams: [...prev.exams, { ...exam, id: uid('exam') }],
-    }));
-  };
-
-  const handleDeleteExam = (id: string) => {
-    setStore((prev) => ({
-      ...prev,
-      exams: prev.exams.filter((e) => e.id !== id),
-    }));
-  };
-
   const currentReflection = store.reflections[selectedDate]?.note || '';
 
   const handleUnlock = (remember7Days: boolean) => {
@@ -392,7 +379,7 @@ export function App() {
               <circle cx="21.5" cy="21" r="2.5" fill="#ffffff" />
             </svg>
             <span className="brand-name">QimoGoal</span>
-            <span className="brand-tag">期末备考手账</span>
+            <span className="brand-tag">三科期末冲刺</span>
           </div>
 
           <nav className="nav-tabs desktop-nav-tabs" aria-label="主导航">
@@ -419,7 +406,7 @@ export function App() {
             </button>
           </nav>
 
-          {activeTab === 'daily' && (
+          {activeTab === 'daily' ? (
             <div className="date-nav">
               <button
                 type="button"
@@ -459,8 +446,7 @@ export function App() {
                 <Lock size={14} />
               </button>
             </div>
-          )}
-          {activeTab !== 'daily' && (
+          ) : (
             <button
               type="button"
               className="icon-btn"
@@ -477,13 +463,13 @@ export function App() {
       <main className="main-container">
         {store.isDemoData && activeTab === 'daily' && (
           <div className="demo-strip">
-            <span>当前展示的是备考示例数据，你可以直接修改，或一键清空开始自己的真实记录。</span>
+            <span>已为你录入这 3 门期末考试的日程与考场座号；下方示例目标可一键清空。</span>
             <button
               type="button"
               className="demo-strip-btn"
               onClick={() => setStore(createEmptyStore())}
             >
-              清空示例数据
+              清空示例目标（保留 3 门考试）
             </button>
           </div>
         )}
@@ -494,8 +480,6 @@ export function App() {
             exams={store.exams}
             goals={store.goals}
             logs={store.logs}
-            onAddExam={handleAddExam}
-            onDeleteExam={handleDeleteExam}
           />
         ) : activeTab === 'backup' ? (
           <BackupTab
@@ -514,31 +498,56 @@ export function App() {
                   {dateInfo.full} · {dateInfo.weekday}
                 </span>
                 <span className="greeting-meta-dot">·</span>
-                <span>{isToday ? '今日备考面板' : '历史 / 预排日程视图'}</span>
-                {store.exams.length === 0 && (
-                  <>
-                    <span className="greeting-meta-dot">·</span>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('overview')}
-                      style={{
-                        border: 'none',
-                        background: 'transparent',
-                        color: 'var(--accent)',
-                        padding: 0,
-                        fontWeight: 500,
-                      }}
-                    >
-                      去添加考试倒计时 →
-                    </button>
-                  </>
-                )}
+                <span>{isToday ? '毛概 · 离散数学 · 计算机组成原理' : '历史 / 预排日程视图'}</span>
               </div>
             </section>
 
             <div className="grid-12">
-              {/* 4 KPI Tiles (3/3/3/3) */}
-              <div className="col-3 kpi-tile">
+              {/* 3-Exam Schedule & Countdown Strip (4/4/4) */}
+              {sortedExams.map((exam, index) => {
+                const examDateInfo = formatChineseDate(exam.examDate);
+                const statusLabel =
+                  exam.daysLeft > 0
+                    ? `剩 ${exam.daysLeft} 天`
+                    : exam.daysLeft === 0
+                    ? '今日考试'
+                    : '已结束';
+                const isNearest = index === 0 && exam.daysLeft >= 0;
+
+                return (
+                  <div
+                    key={exam.id}
+                    className={`col-4 exam-strip-card ${isNearest ? 'nearest' : ''}`}
+                    onClick={() => setActiveTab('overview')}
+                    style={{ cursor: 'pointer' }}
+                    title={exam.name}
+                  >
+                    <div className="exam-strip-top">
+                      <span className="exam-strip-name">{exam.shortName}</span>
+                      <span
+                        className={`subject-pill tabular ${
+                          isNearest ? 'teal' : exam.daysLeft <= 7 && exam.daysLeft >= 0 ? 'warn' : ''
+                        }`}
+                      >
+                        {statusLabel}
+                      </span>
+                    </div>
+                    <div className="exam-strip-meta tabular">
+                      <span>
+                        {examDateInfo.short} {exam.timeRange || ''}
+                      </span>
+                      <span>·</span>
+                      <span>
+                        {exam.shortLocation || exam.location}
+                        {exam.seatNumber ? ` · ${exam.seatNumber}号` : ''}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {/* 3 KPI Summary Tiles (4/4/4) */}
+              <div className="col-4 kpi-tile">
                 <div className="kpi-label">当日目标完成</div>
                 <div className="kpi-value tabular">
                   {completedGoalsCount} / {dayGoals.length}
@@ -553,7 +562,7 @@ export function App() {
                 </div>
               </div>
 
-              <div className="col-3 kpi-tile">
+              <div className="col-4 kpi-tile">
                 <div className="kpi-label">当日学习时长</div>
                 <div className="kpi-value tabular">{dayTotalHours} h</div>
                 <div className="kpi-caption tabular">
@@ -561,28 +570,11 @@ export function App() {
                 </div>
               </div>
 
-              <div className="col-3 kpi-tile">
+              <div className="col-4 kpi-tile">
                 <div className="kpi-label">待结转未完成</div>
                 <div className="kpi-value tabular">{activeUnfinished.length} 项</div>
                 <div className="kpi-caption">
                   {activeUnfinished.length === 0 ? '暂无积压任务' : '可一键移入今日目标'}
-                </div>
-              </div>
-
-              <div
-                className="col-3 kpi-tile"
-                style={{ cursor: 'pointer' }}
-                onClick={() => setActiveTab('overview')}
-                title="点击管理考试科目"
-              >
-                <div className="kpi-label">最近一场考试</div>
-                <div className="kpi-value tabular">
-                  {nearestExam ? `${nearestExam.daysLeft} 天` : '—'}
-                </div>
-                <div className="kpi-caption tabular">
-                  {nearestExam
-                    ? `${nearestExam.name} · ${formatChineseDate(nearestExam.examDate).short}`
-                    : '点击设置考试日期'}
                 </div>
               </div>
 
@@ -595,31 +587,33 @@ export function App() {
                       {completedGoalsCount}/{dayGoals.length}
                     </span>
                   </div>
-                  <span className="kpi-caption">勾选完成，或结转到未完成池</span>
+                  <span className="kpi-caption">点选科目快速录入</span>
                 </div>
 
                 <form className="composer-box" onSubmit={handleAddGoal}>
                   <div className="composer-row">
                     <input
                       className="input-field"
-                      placeholder="写下今天要完成的一个目标（回车添加）..."
+                      placeholder="写下今天要完成的一个目标..."
                       value={goalTitle}
                       onChange={(e) => setGoalTitle(e.target.value)}
                     />
                   </div>
                   <div className="composer-row">
-                    <select
-                      className="select-field"
-                      value={goalSubject}
-                      onChange={(e) => setGoalSubject(e.target.value)}
-                      style={{ flex: 1 }}
-                    >
-                      {subjectOptions.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
+                    <div className="subject-pills-group" role="group" aria-label="选择目标科目">
+                      {subjectPills.map((subj) => (
+                        <button
+                          key={subj}
+                          type="button"
+                          className={`subject-pick-btn ${goalSubject === subj ? 'active' : ''}`}
+                          onClick={() => setGoalSubject(subj)}
+                        >
+                          {subj}
+                        </button>
                       ))}
-                    </select>
+                    </div>
+                  </div>
+                  <div className="composer-row">
                     <input
                       type="number"
                       min={5}
@@ -627,23 +621,40 @@ export function App() {
                       className="input-field tabular"
                       value={goalMinutes}
                       onChange={(e) => setGoalMinutes(e.target.value)}
-                      style={{ width: 88 }}
+                      style={{ width: 84 }}
                       title="预计用时（分钟）"
                     />
                     <span style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap' }}>分钟</span>
-                    <button type="submit" className="primary-btn">
+                    <button type="submit" className="primary-btn" style={{ marginLeft: 'auto' }}>
                       <Plus size={14} /> 添加目标
                     </button>
                   </div>
                 </form>
 
-                {dayGoals.length === 0 ? (
+                {dayGoals.length > 0 && (
+                  <div className="filter-tabs" role="tablist" aria-label="按科目筛选目标">
+                    {['全部', ...subjectPills].map((tab) => (
+                      <button
+                        key={tab}
+                        type="button"
+                        className={`filter-tab-btn ${goalFilter === tab ? 'active' : ''}`}
+                        onClick={() => setGoalFilter(tab)}
+                      >
+                        {tab}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {visibleGoals.length === 0 ? (
                   <div className="empty-state">
-                    {dateInfo.short}还没有设定学习目标，在上方输入一条小目标开始吧。
+                    {dayGoals.length === 0
+                      ? `${dateInfo.short}还没有设定学习目标，点选上方科目写下一条吧。`
+                      : `「${goalFilter}」今天暂时没有目标。`}
                   </div>
                 ) : (
                   <div className="row-list">
-                    {dayGoals.map((goal) => (
+                    {visibleGoals.map((goal) => (
                       <div key={goal.id} className="row-card">
                         <div className="row-card-main">
                           <button
@@ -708,7 +719,7 @@ export function App() {
                   <div className="composer-row">
                     <input
                       className="input-field"
-                      placeholder="记录刚学完的内容（如：刷完高数第三章 12 题）..."
+                      placeholder="记录刚学完的内容（如：离散图论例题）..."
                       value={logContent}
                       onChange={(e) => setLogContent(e.target.value)}
                     />
@@ -722,18 +733,20 @@ export function App() {
                     />
                   </div>
                   <div className="composer-row">
-                    <select
-                      className="select-field"
-                      value={logSubject}
-                      onChange={(e) => setLogSubject(e.target.value)}
-                      style={{ flex: 1 }}
-                    >
-                      {subjectOptions.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
+                    <div className="subject-pills-group" role="group" aria-label="选择学习科目">
+                      {subjectPills.map((subj) => (
+                        <button
+                          key={subj}
+                          type="button"
+                          className={`subject-pick-btn ${logSubject === subj ? 'active' : ''}`}
+                          onClick={() => setLogSubject(subj)}
+                        >
+                          {subj}
+                        </button>
                       ))}
-                    </select>
+                    </div>
+                  </div>
+                  <div className="composer-row">
                     <input
                       type="number"
                       min={5}
@@ -741,11 +754,11 @@ export function App() {
                       className="input-field tabular"
                       value={logMinutes}
                       onChange={(e) => setLogMinutes(e.target.value)}
-                      style={{ width: 88 }}
+                      style={{ width: 84 }}
                       title="实际学习时长（分钟）"
                     />
                     <span style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap' }}>分钟</span>
-                    <button type="submit" className="primary-btn">
+                    <button type="submit" className="primary-btn" style={{ marginLeft: 'auto' }}>
                       <Plus size={14} /> 记录内容
                     </button>
                   </div>
@@ -825,24 +838,26 @@ export function App() {
                       placeholder="记录今天没来得及完成、或卡住待补的知识点..."
                       value={unfinishedTitle}
                       onChange={(e) => setUnfinishedTitle(e.target.value)}
-                      style={{ flex: 2 }}
                     />
-                    <select
-                      className="select-field"
-                      value={unfinishedSubject}
-                      onChange={(e) => setUnfinishedSubject(e.target.value)}
-                    >
-                      {subjectOptions.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
+                  </div>
+                  <div className="composer-row">
+                    <div className="subject-pills-group" role="group" aria-label="选择未完成科目">
+                      {subjectPills.map((subj) => (
+                        <button
+                          key={subj}
+                          type="button"
+                          className={`subject-pick-btn ${unfinishedSubject === subj ? 'active' : ''}`}
+                          onClick={() => setUnfinishedSubject(subj)}
+                        >
+                          {subj}
+                        </button>
                       ))}
-                    </select>
+                    </div>
                   </div>
                   <div className="composer-row">
                     <input
                       className="input-field"
-                      placeholder="未完成原因 / 卡点说明（可选，方便下次直接接上）"
+                      placeholder="未完成原因 / 卡点说明（可选）"
                       value={unfinishedReason}
                       onChange={(e) => setUnfinishedReason(e.target.value)}
                     />
