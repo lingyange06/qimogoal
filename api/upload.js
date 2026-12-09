@@ -48,11 +48,16 @@ export default async function handler(req, res) {
 
   const ext = match[1] === 'png' ? 'png' : match[1] === 'webp' ? 'webp' : 'jpg';
   const key = `${date || 'nodate'}-${String(goalId || 'nogoal')}-${Date.now()}.${ext}`;
-  const blob = await put(`photos/${key}`, buffer, {
-    access: 'public',
-    contentType: `image/${match[1] === 'jpg' ? 'jpeg' : match[1]}`,
-    addRandomSuffix: false,
-  });
+  let blob;
+  try {
+    blob = await put(`photos/${key}`, buffer, {
+      access: 'public',
+      contentType: `image/${match[1] === 'jpg' ? 'jpeg' : match[1]}`,
+      addRandomSuffix: false,
+    });
+  } catch (e) {
+    return sendJson(res, 500, { error: '存照片失败：' + (e?.message || e) });
+  }
 
   const entry = {
     id: `photo-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -66,14 +71,18 @@ export default async function handler(req, res) {
 
   // 追加到共享索引：单人使用，直接读改写；按 URL 去重防重复提交，索引只保留最近 1000 条防无限变大
   // （被截掉的老记录只是不在列表里显示，照片文件本身还留在 Blob 里）
-  const photos = await readIndex();
-  if (!photos.some((p) => p.url === entry.url)) photos.push(entry);
-  const capped = photos.slice(-1000);
-  await put(INDEX_PATH, JSON.stringify({ photos: capped }), {
-    access: 'public',
-    contentType: 'application/json',
-    addRandomSuffix: false,
-  });
+  try {
+    const photos = await readIndex();
+    if (!photos.some((p) => p.url === entry.url)) photos.push(entry);
+    const capped = photos.slice(-1000);
+    await put(INDEX_PATH, JSON.stringify({ photos: capped }), {
+      access: 'public',
+      contentType: 'application/json',
+      addRandomSuffix: false,
+    });
+  } catch (e) {
+    return sendJson(res, 500, { error: '写索引失败：' + (e?.message || e) });
+  }
 
   return sendJson(res, 200, { url: blob.url, entry });
 }
