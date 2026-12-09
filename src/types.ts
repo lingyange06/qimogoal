@@ -8,7 +8,8 @@ export interface ExamSubject {
   shortLocation?: string; // e.g. "A座110"
   seatNumber?: string; // e.g. "118"
   roomOrNote?: string;
-  targetScore?: string;
+  targetScore?: string; // e.g. "85"
+  longTermGoal?: string; // 每科长期复习目标，如：背完 1-8 章，刷完 100 道题
 }
 
 export interface StudyGoal {
@@ -17,7 +18,8 @@ export interface StudyGoal {
   title: string;
   subject: string; // matches ExamSubject.shortName or ExamSubject.name
   completed: boolean;
-  estimatedMinutes?: number;
+  startTime?: string; // HH:MM
+  endTime?: string; // HH:MM
   createdAt: string;
 }
 

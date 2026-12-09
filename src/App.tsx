@@ -53,6 +53,22 @@ function uid(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function defaultTimeRange(): { start: string; end: string } {
+  const now = new Date();
+  const startMins = Math.ceil((now.getHours() * 60 + now.getMinutes()) / 30) * 30;
+  const endMins = startMins + 60;
+  const fmt = (m: number) =>
+    `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  return { start: fmt(startMins), end: fmt(endMins) };
+}
+
+function formatTimeRange(goal: StudyGoal): string {
+  if (goal.startTime && goal.endTime) return `${goal.startTime}–${goal.endTime}`;
+  if (goal.startTime) return `${goal.startTime} 开始`;
+  if (goal.endTime) return `至 ${goal.endTime} 完成`;
+  return '';
+}
+
 function getTimeGreeting(): string {
   const hour = new Date().getHours();
   if (hour < 6) return '夜深了';
@@ -78,7 +94,9 @@ export function App() {
   const [goalFilter, setGoalFilter] = useState<string>('全部');
   const [goalTitle, setGoalTitle] = useState('');
   const [goalSubject, setGoalSubject] = useState<string>(subjectPills[0] || '毛概');
-  const [goalMinutes, setGoalMinutes] = useState('45');
+  const [defaultRange] = useState(() => defaultTimeRange());
+  const [goalStartTime, setGoalStartTime] = useState(defaultRange.start);
+  const [goalEndTime, setGoalEndTime] = useState(defaultRange.end);
 
 
   useEffect(() => {
@@ -87,7 +105,13 @@ export function App() {
 
   // Derived data for selectedDate
   const dayGoals = useMemo(
-    () => store.goals.filter((g) => g.date === selectedDate),
+    () =>
+      store.goals
+        .filter((g) => g.date === selectedDate)
+        .sort((a, b) =>
+          (a.startTime || '99:99').localeCompare(b.startTime || '99:99') ||
+          a.createdAt.localeCompare(b.createdAt)
+        ),
     [store.goals, selectedDate]
   );
   const visibleGoals = useMemo(
@@ -135,14 +159,14 @@ export function App() {
   const handleAddGoal = (e: React.FormEvent) => {
     e.preventDefault();
     if (!goalTitle.trim()) return;
-    const mins = parseInt(goalMinutes, 10);
     const nextGoal: StudyGoal = {
       id: uid('goal'),
       date: selectedDate,
       title: goalTitle.trim(),
       subject: goalSubject || subjectPills[0],
       completed: false,
-      estimatedMinutes: Number.isFinite(mins) && mins > 0 ? mins : undefined,
+      startTime: goalStartTime || undefined,
+      endTime: goalEndTime || undefined,
       createdAt: new Date().toISOString(),
     };
     setStore((prev) => ({
@@ -164,6 +188,14 @@ export function App() {
     setStore((prev) => ({
       ...prev,
       goals: prev.goals.filter((g) => g.id !== id),
+    }));
+  };
+
+  const handleUpdateExam = (id: string, patch: { targetScore?: string; longTermGoal?: string }) => {
+    setStore((prev) => ({
+      ...prev,
+      isDemoData: false,
+      exams: prev.exams.map((e) => (e.id === id ? { ...e, ...patch } : e)),
     }));
   };
 
@@ -309,7 +341,7 @@ export function App() {
         )}
 
         {activeTab === 'overview' ? (
-          <OverviewTab todayKey={todayKey} exams={store.exams} />
+          <OverviewTab todayKey={todayKey} exams={store.exams} onUpdateExam={handleUpdateExam} />
         ) : activeTab === 'backup' ? (
           <BackupTab
             store={store}
@@ -370,6 +402,12 @@ export function App() {
                         {exam.shortLocation || exam.location}
                         {exam.seatNumber ? ` · ${exam.seatNumber}号` : ''}
                       </span>
+                      {exam.targetScore && (
+                        <>
+                          <span>·</span>
+                          <span>目标 {exam.targetScore} 分</span>
+                        </>
+                      )}
                     </div>
                   </div>
                 );
@@ -416,16 +454,24 @@ export function App() {
                   </div>
                   <div className="composer-row">
                     <input
-                      type="number"
-                      min={5}
-                      step={5}
+                      type="time"
                       className="input-field tabular"
-                      value={goalMinutes}
-                      onChange={(e) => setGoalMinutes(e.target.value)}
-                      style={{ width: 84 }}
-                      title="预计用时（分钟）"
+                      value={goalStartTime}
+                      onChange={(e) => setGoalStartTime(e.target.value)}
+                      style={{ width: 108 }}
+                      title="开始时间"
+                      aria-label="开始时间"
                     />
-                    <span style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap' }}>分钟</span>
+                    <span style={{ fontSize: 13, color: 'var(--muted)', whiteSpace: 'nowrap' }}>到</span>
+                    <input
+                      type="time"
+                      className="input-field tabular"
+                      value={goalEndTime}
+                      onChange={(e) => setGoalEndTime(e.target.value)}
+                      style={{ width: 108 }}
+                      title="结束时间"
+                      aria-label="结束时间"
+                    />
                     <button type="submit" className="primary-btn" style={{ marginLeft: 'auto' }}>
                       <Plus size={14} /> 添加目标
                     </button>
@@ -472,9 +518,9 @@ export function App() {
                             </div>
                             <div className="row-meta">
                               <span className="subject-pill ink">{goal.subject}</span>
-                              {goal.estimatedMinutes && (
+                              {formatTimeRange(goal) && (
                                 <span className="tabular" style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                                  <Clock size={11} /> 预计 {goal.estimatedMinutes} 分钟
+                                  <Clock size={11} /> {formatTimeRange(goal)}
                                 </span>
                               )}
                             </div>
