@@ -11,7 +11,6 @@ import {
   ChevronUp,
   Clock,
   Database,
-  Lock,
   MapPin,
   Pencil,
   Plus,
@@ -25,38 +24,15 @@ import {
   FIXED_EXAMS,
   formatChineseDate,
   formatDateKey,
-  getStoredPasscodeHash,
   loadStore,
   saveStore,
-  setStoredPasscodeHash,
   shiftDateKey,
 } from './storage';
 import { fetchPhotoIndex, uploadPhoto } from './lib/photos';
 import { OverviewTab } from './components/OverviewTab';
 import { BackupTab } from './components/BackupTab';
-import { BUILTIN_PASSCODE_SHA256, LockScreen } from './components/LockScreen';
 
 type ActiveTab = 'daily' | 'overview' | 'backup';
-
-const SESSION_AUTH_KEY = 'plan_auth_session_v1';
-const REMEMBER_AUTH_KEY = 'plan_auth_remember_v1';
-
-function checkInitialUnlocked(): boolean {
-  try {
-    if (sessionStorage.getItem(SESSION_AUTH_KEY) === '1') return true;
-    const raw = localStorage.getItem(REMEMBER_AUTH_KEY);
-    if (raw) {
-      const expiresAt = Number(raw);
-      if (Number.isFinite(expiresAt) && Date.now() < expiresAt) {
-        return true;
-      }
-      localStorage.removeItem(REMEMBER_AUTH_KEY);
-    }
-  } catch {
-    // Ignore storage errors
-  }
-  return false;
-}
 
 // 毛概 13 天晚间计划 v2：12/9–12/21，每晚 18:00–19:30，做题为主。
 // 每天两章：第一遍 12/9–12/14（只做选择题），第二遍 12/15–12/20（错题+大题框架），12/21 总复习。
@@ -137,8 +113,6 @@ function getTimeGreeting(): string {
 }
 
 export function App() {
-  const [unlocked, setUnlocked] = useState<boolean>(() => checkInitialUnlocked());
-  const [passcodeHash, setPasscodeHash] = useState<string | null>(() => getStoredPasscodeHash());
   const [todayKey, setTodayKey] = useState<string>(() => formatDateKey(new Date()));
   const todayKeyRef = useRef(todayKey);
   const [selectedDate, setSelectedDate] = useState<string>(todayKey);
@@ -248,7 +222,7 @@ export function App() {
   }, [store]);
   const syncTimer = useRef<number | null>(null);
   useEffect(() => {
-    if (!unlocked || store.isDemoData) return;
+    if (store.isDemoData) return;
     if (syncTimer.current !== null) window.clearTimeout(syncTimer.current);
     syncTimer.current = window.setTimeout(() => {
       pushTodayGoals(store, todayKey).catch(() => {
@@ -258,9 +232,8 @@ export function App() {
     return () => {
       if (syncTimer.current !== null) window.clearTimeout(syncTimer.current);
     };
-  }, [store, todayKey, unlocked]);
+  }, [store, todayKey]);
   useEffect(() => {
-    if (!unlocked) return;
     const id = window.setInterval(() => {
       const s = storeRef.current;
       if (s.isDemoData) return;
@@ -269,7 +242,7 @@ export function App() {
       });
     }, 180000);
     return () => window.clearInterval(id);
-  }, [unlocked]);
+  }, []);
 
   // Derived data for selectedDate
   const dayGoals = useMemo(
@@ -541,46 +514,6 @@ export function App() {
     ? store.exams.find((e) => e.id === editingLongGoalExamId) || null
     : null;
 
-  const handleUnlock = (remember7Days: boolean) => {
-    try {
-      sessionStorage.setItem(SESSION_AUTH_KEY, '1');
-      if (remember7Days) {
-        const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
-        localStorage.setItem(REMEMBER_AUTH_KEY, String(Date.now() + sevenDaysMs));
-      } else {
-        localStorage.removeItem(REMEMBER_AUTH_KEY);
-      }
-    } catch {
-      // Ignore storage errors
-    }
-    setUnlocked(true);
-  };
-
-  const handleLock = () => {
-    try {
-      sessionStorage.removeItem(SESSION_AUTH_KEY);
-      localStorage.removeItem(REMEMBER_AUTH_KEY);
-    } catch {
-      // Ignore storage errors
-    }
-    setUnlocked(false);
-  };
-
-  if (!unlocked) {
-    return (
-      <LockScreen
-        initialMode={passcodeHash ? 'unlock' : 'setup'}
-        expectedHash={passcodeHash ?? BUILTIN_PASSCODE_SHA256}
-        onUnlock={handleUnlock}
-        onSetup={(hash, remember) => {
-          setStoredPasscodeHash(hash);
-          setPasscodeHash(hash);
-          handleUnlock(remember);
-        }}
-      />
-    );
-  }
-
   return (
     <div className="app-shell">
       {/* Top Shell Bar */}
@@ -625,7 +558,7 @@ export function App() {
             </button>
           </nav>
 
-          {activeTab === 'daily' ? (
+          {activeTab === 'daily' && (
             <div className="date-nav">
               <button
                 type="button"
@@ -655,26 +588,7 @@ export function App() {
                   回到今天
                 </button>
               )}
-              <button
-                type="button"
-                className="icon-btn"
-                title="锁定退出"
-                onClick={handleLock}
-                aria-label="锁定退出"
-              >
-                <Lock size={14} />
-              </button>
             </div>
-          ) : (
-            <button
-              type="button"
-              className="icon-btn"
-              title="锁定退出"
-              onClick={handleLock}
-              aria-label="锁定退出"
-            >
-              <Lock size={14} />
-            </button>
           )}
         </div>
       </header>
