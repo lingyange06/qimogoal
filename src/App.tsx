@@ -58,21 +58,23 @@ function checkInitialUnlocked(): boolean {
   return false;
 }
 
-// 毛概 13 天晚间计划：12/9–12/21，每晚 18:00–19:30，做题为主，每章过三遍。
-// 固定 id，重复点导入也不会重复加；导入后按钮自己消失。
+// 毛概 13 天晚间计划 v2：12/9–12/21，每晚 18:00–19:30，做题为主。
+// 每天两章：第一遍 12/9–12/14（只做选择题），第二遍 12/15–12/20（错题+大题框架），12/21 总复习。
+// 固定 id，重复点导入也不会重复加；v2 导入时会替换掉旧版计划任务，导完按钮自己消失。
+const maogaiPlanId = (date: string) => `maogai-plan-v2-${date.slice(5).replace('-', '')}`;
 const MAOGAI_PLAN: { date: string; title: string }[] = [
-  { date: '2026-12-09', title: '新学导论+第1章，浏览大题答案' },
-  { date: '2026-12-10', title: '新学第2章，复习第1章' },
-  { date: '2026-12-11', title: '新学第3章，复习第2章' },
-  { date: '2026-12-12', title: '新学第4章，复习第3章' },
-  { date: '2026-12-13', title: '新学第5章，复习第4章' },
-  { date: '2026-12-14', title: '新学第6章，复习第5章' },
-  { date: '2026-12-15', title: '新学第7章，复习第6章' },
-  { date: '2026-12-16', title: '新学第8章上·经济，复习第7章' },
-  { date: '2026-12-17', title: '新学第8章中·政治，复习第8章上' },
-  { date: '2026-12-18', title: '新学第8章下·文化社会生态，复习第8章中' },
-  { date: '2026-12-19', title: '新学第9+10章，复习第8章下' },
-  { date: '2026-12-20', title: '新学第11章，复习第9+10章' },
+  { date: '2026-12-09', title: '新学导论+第1章、第2章' },
+  { date: '2026-12-10', title: '新学第3章、第4章' },
+  { date: '2026-12-11', title: '新学第5章、第6章' },
+  { date: '2026-12-12', title: '新学第7章、第8章上·经济' },
+  { date: '2026-12-13', title: '新学第8章中·政治、第8章下' },
+  { date: '2026-12-14', title: '新学第9+10章、第11章' },
+  { date: '2026-12-15', title: '复习导论+第1章、第2章（错题+大题框架）' },
+  { date: '2026-12-16', title: '复习第3章、第4章（错题+大题框架）' },
+  { date: '2026-12-17', title: '复习第5章、第6章（错题+大题框架）' },
+  { date: '2026-12-18', title: '复习第7章、第8章上（错题+大题框架）' },
+  { date: '2026-12-19', title: '复习第8章中、第8章下（错题+大题框架）' },
+  { date: '2026-12-20', title: '复习第9+10章、第11章（错题+大题框架）' },
   { date: '2026-12-21', title: '总复习：全部错题+39道大题框架' },
 ];
 
@@ -351,14 +353,14 @@ export function App() {
   // 一键导入毛概晚间计划：只加还没加过的，导入完按钮自己消失
   const [planImportMsg, setPlanImportMsg] = useState('');
   const maogaiPlanMissing = MAOGAI_PLAN.filter(
-    (p) => !store.goals.some((g) => g.id === `maogai-plan-${p.date.slice(5).replace('-', '')}`)
+    (p) => !store.goals.some((g) => g.id === maogaiPlanId(p.date))
   );
   const handleImportMaogaiPlan = () => {
     const missing = maogaiPlanMissing;
     if (missing.length === 0) return;
     const now = new Date().toISOString();
     const toAdd: StudyGoal[] = missing.map((p) => ({
-      id: `maogai-plan-${p.date.slice(5).replace('-', '')}`,
+      id: maogaiPlanId(p.date),
       date: p.date,
       title: p.title,
       subject: '毛概',
@@ -367,8 +369,14 @@ export function App() {
       endTime: '19:30',
       createdAt: now,
     }));
-    setStore((prev) => ({ ...prev, isDemoData: false, goals: [...toAdd, ...prev.goals] }));
-    setPlanImportMsg(`已加入 ${toAdd.length} 条毛概晚间任务，今晚 18:00–19:30 的已经在列表里了`);
+    // 替换掉旧版计划任务（maogai-plan-*），只保留新版；用户自己加的目标不受影响
+    const newIds = new Set(MAOGAI_PLAN.map((p) => maogaiPlanId(p.date)));
+    setStore((prev) => ({
+      ...prev,
+      isDemoData: false,
+      goals: [...toAdd, ...prev.goals.filter((g) => !g.id.startsWith('maogai-plan-') || newIds.has(g.id))],
+    }));
+    setPlanImportMsg(`已更新为新版计划：${toAdd.length} 条毛概晚间任务，今晚 18:00–19:30 的已经在列表里了`);
     window.setTimeout(() => setPlanImportMsg(''), 8000);
   };
 
