@@ -99,6 +99,19 @@ async function pushTodayGoals(store: PlanStore, todayKey: string): Promise<void>
   });
 }
 
+// 把整个 store 推到云端，供另一份客户端（装好的 App / 浏览器标签页）拉取合并
+async function pushFullStore(store: PlanStore): Promise<void> {
+  await fetch('/api/store-sync', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      store,
+      deletedGoalIds: [...getDeletedGoalIds()],
+      updatedAt: new Date().toISOString(),
+    }),
+  });
+}
+
 function formatTimeRange(goal: StudyGoal): string {
   if (goal.startTime && goal.endTime) return `${goal.startTime}–${goal.endTime}`;
   if (goal.startTime) return `${goal.startTime} 开始`;
@@ -216,57 +229,85 @@ export function App() {
     };
   }, []);
 
-  // 从云端拉回今天的目标并合并：装好的 App 和浏览器标签页各存一份本地数据，
-  // 之前只推不拉，两边互相覆盖，云端永远是最后一次同步的那一份。
-  // 合并只做加法：云端有、本地没有的就加进来；同一条只要有一边打了勾就算打勾；
-  // 本地删掉的目标（记在删除列表里）不会被云端复活；本地已是新版计划时不复活旧版计划任务。
-  const pullAndMergeTodayGoals = async (key: string) => {
+  // 整库云端同步：只同步今天的目标根本不够——另一份客户端里以前的目标
+  // 永远合不进来。改成整个 store 都走云端：打开、每 3 分钟拉一次整库合并，
+  // 改动后 1.5 秒推一次整库。合并只做加法（云端有、本地没有的加进来；
+  // 同一条只要有一边打了勾就算打勾；删掉的目标靠删除列表挡住，不会复活；
+  // 已有新版计划时旧版计划任务直接丢掉）。本地还是演示数据、云端已有真实
+  // 数据时，整库采用云端那份。
+  const pullAndMergeFullStore = async () => {
     try {
-      const res = await fetch('/api/goals-sync');
+      const res = await fetch('/api/store-sync');
       if (!res.ok) return;
       const data = await res.json();
-      if (!data || data.date !== key || !Array.isArray(data.goals)) return;
-      const cloudGoals = data.goals as {
-        id: string;
-        title: string;
-        subject: string;
-        startTime?: string;
-        endTime?: string;
-        completed?: boolean;
-      }[];
-      const deleted = getDeletedGoalIds();
+      const cloudStore =
+        data && typeof data.store === 'object' && data.store !== null ? (data.store as PlanStore) : null;
+      if (!cloudStore || !Array.isArray(cloudStore.goals) || !Array.isArray(cloudStore.exams)) {
+        // 云端还没有整库：把本地这份传上去当种子
+        const s = storeRef.current;
+        if (!s.isDemoData) pushFullStore(s).catch(() => {});
+        return;
+      }
+      const cloudDeleted = new Set<string>(
+        (Array.isArray(data.deletedGoalIds) ? data.deletedGoalIds : []).filter(
+          (x: unknown): x is string => typeof x === 'string'
+        )
+      );
+      recordDeletedGoalIds([...cloudDeleted]);
+      const deleted = new Set([...getDeletedGoalIds(), ...cloudDeleted]);
       const now = new Date().toISOString();
       setStore((prev) => {
-        if (prev.isDemoData) return prev;
-        const localIds = new Set(prev.goals.map((g) => g.id));
-        const hasV2Plan = prev.goals.some((g) => g.id.startsWith('maogai-plan-v2-'));
-        const toAdd: StudyGoal[] = [];
-        for (const cg of cloudGoals) {
-          if (localIds.has(cg.id)) continue;
-          if (deleted.has(cg.id)) continue;
-          if (hasV2Plan && cg.id.startsWith('maogai-plan-')) continue;
-          toAdd.push({
-            id: cg.id,
-            date: key,
-            title: cg.title,
-            subject: cg.subject,
-            completed: !!cg.completed,
-            startTime: cg.startTime || undefined,
-            endTime: cg.endTime || undefined,
-            createdAt: now,
-          });
+        if (prev.isDemoData) {
+          return { ...cloudStore, isDemoData: false };
         }
-        let changed = toAdd.length > 0;
-        const merged = prev.goals.map((g) => {
-          const cg = cloudGoals.find((c) => c.id === g.id);
-          if (cg && cg.completed && !g.completed) {
-            changed = true;
-            return { ...g, completed: true };
+        const byId = new Map<string, StudyGoal>();
+        for (const g of prev.goals) byId.set(g.id, g);
+        for (const cg of cloudStore.goals) {
+          if (!cg || typeof cg.id !== 'string' || typeof cg.title !== 'string') continue;
+          if (deleted.has(cg.id)) continue;
+          const local = byId.get(cg.id);
+          if (!local) {
+            byId.set(cg.id, {
+              id: cg.id,
+              date: typeof cg.date === 'string' ? cg.date : todayKeyRef.current,
+              title: cg.title,
+              subject: typeof cg.subject === 'string' ? cg.subject : '',
+              completed: !!cg.completed,
+              startTime: typeof cg.startTime === 'string' ? cg.startTime : undefined,
+              endTime: typeof cg.endTime === 'string' ? cg.endTime : undefined,
+              createdAt: typeof cg.createdAt === 'string' ? cg.createdAt : now,
+              ...(Array.isArray((cg as StudyGoal).photoUrls)
+                ? { photoUrls: (cg as StudyGoal).photoUrls }
+                : {}),
+              ...((cg as StudyGoal).photoUrl ? { photoUrl: (cg as StudyGoal).photoUrl } : {}),
+            });
+          } else if (cg.completed && !local.completed) {
+            byId.set(cg.id, { ...local, completed: true });
           }
-          return g;
+        }
+        let goals = [...byId.values()].filter((g) => !deleted.has(g.id));
+        if (goals.some((g) => g.id.startsWith('maogai-plan-v2-'))) {
+          goals = goals.filter((g) => !g.id.startsWith('maogai-plan-') || g.id.startsWith('maogai-plan-v2-'));
+        }
+        const exams = prev.exams.map((e) => {
+          const ce = cloudStore.exams.find((x) => x && x.id === e.id);
+          if (!ce) return e;
+          return {
+            ...e,
+            longTermGoal: e.longTermGoal || ce.longTermGoal || undefined,
+            goalStartDate: e.goalStartDate || ce.goalStartDate || undefined,
+            goalEndDate: e.goalEndDate || ce.goalEndDate || undefined,
+            targetScore: e.targetScore || ce.targetScore || undefined,
+          };
         });
-        if (!changed) return prev;
-        return { ...prev, goals: [...toAdd, ...merged] };
+        const next = { ...prev, goals, exams };
+        if (
+          JSON.stringify(next.goals) === JSON.stringify(prev.goals) &&
+          JSON.stringify(next.exams) === JSON.stringify(prev.exams)
+        ) {
+          return prev;
+        }
+        return next;
       });
     } catch {
       // 拉失败不打扰使用
@@ -288,6 +329,9 @@ export function App() {
       pushTodayGoals(store, todayKey).catch(() => {
         // 同步失败不打扰使用：3 分钟定时同步会再试
       });
+      pushFullStore(store).catch(() => {
+        // 整库同步失败不打扰使用：3 分钟定时同步会再试
+      });
     }, 1500);
     return () => {
       if (syncTimer.current !== null) window.clearTimeout(syncTimer.current);
@@ -297,17 +341,20 @@ export function App() {
     const id = window.setInterval(() => {
       const s = storeRef.current;
       if (s.isDemoData) return;
-      pullAndMergeTodayGoals(todayKeyRef.current);
+      pullAndMergeFullStore();
       pushTodayGoals(s, todayKeyRef.current).catch(() => {
+        // 同步失败不打扰使用，下个 3 分钟再试
+      });
+      pushFullStore(s).catch(() => {
         // 同步失败不打扰使用，下个 3 分钟再试
       });
     }, 180000);
     return () => window.clearInterval(id);
   }, []);
 
-  // 打开时从云端拉一次：另一份客户端加的目标立刻合进来
+  // 打开时从云端拉一次整库：另一份客户端的目标立刻合进来
   useEffect(() => {
-    pullAndMergeTodayGoals(todayKeyRef.current);
+    pullAndMergeFullStore();
     // 只在打开时跑一次
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
