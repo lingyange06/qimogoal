@@ -84,10 +84,19 @@ async function pushTodayGoals(store: PlanStore, todayKey: string): Promise<void>
       endTime: g.endTime || '',
       completed: g.completed,
     }));
+  // 每科的长目标（一段日期，不用精确到小时）：一起同步上去，看板和提醒都能读到
+  const longGoals = store.exams.map((e) => ({
+    id: e.id,
+    subject: e.shortName,
+    title: e.longTermGoal || '',
+    startDate: e.goalStartDate || '',
+    endDate: e.goalEndDate || '',
+    targetScore: e.targetScore || '',
+  }));
   await fetch('/api/goals-sync', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ date: todayKey, goals, updatedAt: new Date().toISOString() }),
+    body: JSON.stringify({ date: todayKey, goals, longGoals, updatedAt: new Date().toISOString() }),
   });
 }
 
@@ -153,6 +162,13 @@ export function App() {
 
   // Long-term goal detail modal (opened by tapping an exam strip card)
   const [goalDetailExamId, setGoalDetailExamId] = useState<string | null>(null);
+  // 长目标编辑（今日学习目标下面的"长目标"板块，点一行打开）
+  const [editingLongGoalExamId, setEditingLongGoalExamId] = useState<string | null>(null);
+  const [longDraftGoal, setLongDraftGoal] = useState('');
+  const [longDraftStart, setLongDraftStart] = useState('');
+  const [longDraftEnd, setLongDraftEnd] = useState('');
+  const [longDraftScore, setLongDraftScore] = useState('');
+  const [longFormError, setLongFormError] = useState('');
   const [detailEditing, setDetailEditing] = useState(false);
   const [detailDraftScore, setDetailDraftScore] = useState('');
   const [detailDraftGoal, setDetailDraftGoal] = useState('');
@@ -391,7 +407,10 @@ export function App() {
     }
   };
 
-  const handleUpdateExam = (id: string, patch: { targetScore?: string; longTermGoal?: string }) => {
+  const handleUpdateExam = (
+    id: string,
+    patch: { targetScore?: string; longTermGoal?: string; goalStartDate?: string; goalEndDate?: string }
+  ) => {
     setStore((prev) => ({
       ...prev,
       isDemoData: false,
@@ -425,6 +444,52 @@ export function App() {
     });
     setDetailEditing(false);
   };
+
+  // 长目标的状态：没设时间 / X 天后开始 / 进行中还剩 N 天 / 已结束
+  const longGoalStatus = (exam: ExamSubject): string => {
+    const start = exam.goalStartDate || '';
+    const end = exam.goalEndDate || '';
+    if (!start && !end) return '未设时间';
+    if (start && diffDaysBetween(todayKey, start) > 0) {
+      return `${diffDaysBetween(todayKey, start)} 天后开始`;
+    }
+    if (end && diffDaysBetween(todayKey, end) < 0) return '已结束';
+    if (end) return `进行中 · 还剩 ${diffDaysBetween(todayKey, end)} 天`;
+    return '进行中';
+  };
+  const longGoalRange = (exam: ExamSubject): string => {
+    const start = exam.goalStartDate || '';
+    const end = exam.goalEndDate || '';
+    if (start && end) return `${formatChineseDate(start).short}–${formatChineseDate(end).short}`;
+    if (start) return `${formatChineseDate(start).short} 开始`;
+    if (end) return `至 ${formatChineseDate(end).short} 结束`;
+    return '';
+  };
+  const openLongGoalEditor = (exam: ExamSubject) => {
+    setEditingLongGoalExamId(exam.id);
+    setLongDraftGoal(exam.longTermGoal || '');
+    setLongDraftStart(exam.goalStartDate || '');
+    setLongDraftEnd(exam.goalEndDate || '');
+    setLongDraftScore(exam.targetScore || '');
+    setLongFormError('');
+  };
+  const saveLongGoal = () => {
+    if (!editingLongGoalExamId) return;
+    if (longDraftStart && longDraftEnd && longDraftEnd < longDraftStart) {
+      setLongFormError('结束日期不能比开始日期早');
+      return;
+    }
+    handleUpdateExam(editingLongGoalExamId, {
+      longTermGoal: longDraftGoal.trim() || undefined,
+      goalStartDate: longDraftStart || undefined,
+      goalEndDate: longDraftEnd || undefined,
+      targetScore: longDraftScore.trim() || undefined,
+    });
+    setEditingLongGoalExamId(null);
+  };
+  const editingLongGoalExam = editingLongGoalExamId
+    ? store.exams.find((e) => e.id === editingLongGoalExamId) || null
+    : null;
 
   const handleUnlock = (remember7Days: boolean) => {
     try {
@@ -922,6 +987,73 @@ export function App() {
                 )}
               </section>
 
+              {/* Long goals: one per subject, by date range (not by hour) */}
+              <section className="col-12 panel">
+                <div className="panel-header">
+                  <div className="panel-title-group">
+                    <h2 className="panel-title">长目标</h2>
+                  </div>
+                  <span className="kpi-caption">每科一段时间的学习目标，点一行就能改</span>
+                </div>
+                <div className="row-list">
+                  {sortedExams.map((exam) => (
+                    <div
+                      key={exam.id}
+                      className="row-card"
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => openLongGoalEditor(exam)}
+                      title="点击编辑长目标"
+                    >
+                      <div className="row-main">
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            flexWrap: 'wrap',
+                            marginBottom: 4,
+                          }}
+                        >
+                          <span className="subject-pill ink">{exam.shortName}</span>
+                          {exam.targetScore && (
+                            <span style={{ fontSize: 12, color: 'var(--muted)' }}>
+                              目标 {exam.targetScore} 分
+                            </span>
+                          )}
+                          <span
+                            style={{
+                              marginLeft: 'auto',
+                              fontSize: 12,
+                              color: 'var(--muted)',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {longGoalStatus(exam)}
+                          </span>
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 14,
+                            lineHeight: 1.55,
+                            color: exam.longTermGoal ? 'var(--text)' : 'var(--subtle)',
+                          }}
+                        >
+                          {exam.longTermGoal || '还没有设定长期目标，点这里写一个'}
+                        </div>
+                        {longGoalRange(exam) && (
+                          <div
+                            className="tabular"
+                            style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}
+                          >
+                            {longGoalRange(exam)}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
             </div>
           </>
         )}
@@ -1127,6 +1259,115 @@ export function App() {
           >
             <X size={16} />
           </button>
+        </div>
+      )}
+
+      {/* Long-goal editor */}
+      {editingLongGoalExam && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(17, 17, 17, 0.45)',
+            zIndex: 70,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+          onClick={() => setEditingLongGoalExamId(null)}
+        >
+          <div
+            className="panel"
+            style={{ width: '100%', maxWidth: 420, maxHeight: '85vh', overflowY: 'auto' }}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-label={`${editingLongGoalExam.shortName}的长目标`}
+          >
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+              <h2 style={{ margin: 0, fontSize: 17, fontWeight: 600 }}>{editingLongGoalExam.shortName} · 长目标</h2>
+              <button
+                type="button"
+                className="tiny-icon-btn"
+                onClick={() => setEditingLongGoalExamId(null)}
+                aria-label="关闭"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 16 }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
+                <span style={{ color: 'var(--muted)' }}>这段时间要达成什么</span>
+                <textarea
+                  className="input-field"
+                  rows={3}
+                  placeholder="比如：背完 1-8 章，刷完 100 道题"
+                  value={longDraftGoal}
+                  onChange={(e) => setLongDraftGoal(e.target.value)}
+                  style={{ resize: 'vertical' }}
+                />
+              </label>
+              <div style={{ display: 'flex', gap: 10 }}>
+                <label style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
+                  <span style={{ color: 'var(--muted)' }}>开始日期</span>
+                  <input
+                    type="date"
+                    className="input-field tabular"
+                    value={longDraftStart}
+                    onChange={(e) => {
+                      setLongDraftStart(e.target.value);
+                      setLongFormError('');
+                    }}
+                  />
+                </label>
+                <label style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
+                  <span style={{ color: 'var(--muted)' }}>结束日期</span>
+                  <input
+                    type="date"
+                    className="input-field tabular"
+                    value={longDraftEnd}
+                    onChange={(e) => {
+                      setLongDraftEnd(e.target.value);
+                      setLongFormError('');
+                    }}
+                  />
+                </label>
+              </div>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
+                <span style={{ color: 'var(--muted)' }}>目标分数（可选）</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  className="input-field tabular"
+                  placeholder="比如 85"
+                  value={longDraftScore}
+                  onChange={(e) => setLongDraftScore(e.target.value)}
+                  style={{ width: 120 }}
+                />
+              </label>
+              {longFormError && (
+                <div style={{ fontSize: 12, color: 'var(--negative)' }}>{longFormError}</div>
+              )}
+              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  className="ghost-btn"
+                  style={{ height: 36, padding: '0 16px' }}
+                  onClick={() => setEditingLongGoalExamId(null)}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="primary-btn"
+                  style={{ height: 36, padding: '0 16px' }}
+                  onClick={saveLongGoal}
+                >
+                  保存
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

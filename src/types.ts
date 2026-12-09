@@ -10,6 +10,8 @@ export interface ExamSubject {
   roomOrNote?: string;
   targetScore?: string; // e.g. "85"
   longTermGoal?: string; // 每科长期复习目标，如：背完 1-8 章，刷完 100 道题
+  goalStartDate?: string; // 长目标开始日期 YYYY-MM-DD
+  goalEndDate?: string; // 长目标结束日期 YYYY-MM-DD
 }
 
 export interface StudyGoal {

@@ -41,6 +41,7 @@ export default async function handler(req, res) {
       return sendJson(res, 200, {
         date: typeof data.date === 'string' ? data.date : null,
         goals: Array.isArray(data.goals) ? data.goals : [],
+        longGoals: Array.isArray(data.longGoals) ? data.longGoals : [],
         updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : null,
       });
     } catch (e) {
@@ -72,10 +73,24 @@ export default async function handler(req, res) {
         endTime: typeof g.endTime === 'string' ? g.endTime : '',
         completed: Boolean(g.completed),
       }));
+    // 每科长目标：一段日期，不用精确到小时
+    const longGoals = Array.isArray(body.longGoals)
+      ? body.longGoals
+          .filter((g) => g && typeof g.id === 'string')
+          .slice(0, 20)
+          .map((g) => ({
+            id: g.id,
+            subject: typeof g.subject === 'string' ? g.subject : '',
+            title: typeof g.title === 'string' ? g.title : '',
+            startDate: typeof g.startDate === 'string' ? g.startDate : '',
+            endDate: typeof g.endDate === 'string' ? g.endDate : '',
+            targetScore: typeof g.targetScore === 'string' ? g.targetScore : '',
+          }))
+      : [];
     try {
       await put(
         SYNC_PATH,
-        JSON.stringify({ date: body.date, goals, updatedAt: new Date().toISOString() }),
+        JSON.stringify({ date: body.date, goals, longGoals, updatedAt: new Date().toISOString() }),
         {
           access: 'public',
           contentType: 'application/json',
