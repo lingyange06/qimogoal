@@ -26,7 +26,7 @@ function levelOf(done: number): number {
 
 export const OverviewTab: React.FC<OverviewTabProps> = ({ todayKey, exams, goals }) => {
   const sortedExams = [...exams].sort((a, b) => a.examDate.localeCompare(b.examDate));
-  // 热力图：从今天到最后一门考试那天，按周排列（列=周，行=周一到周日）
+  // 热力图：从今天到最后一门考试那天，按周排列（行=周，列=周一到周日）
   const heatmap = useMemo(() => {
     const start = todayKey;
     const end = sortedExams.length > 0 ? sortedExams[sortedExams.length - 1].examDate : todayKey;
@@ -138,15 +138,15 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ todayKey, exams, goals
             </div>
           </div>
 
-          {/* Heatmap grid */}
+          {/* Heatmap grid: rows = weeks, columns = Mon-Sun */}
           <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4 }}>
-            {/* Weekday labels: Mon / Wed / Fri / Sun */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flexShrink: 0, paddingTop: 18 }}>
-              {['周一', '', '周三', '', '周五', '', '周日'].map((label, i) => (
+            {/* Month labels on the left */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5, flexShrink: 0, paddingTop: 19 }}>
+              {heatmap.weeks.map((row, rowIdx) => (
                 <div
-                  key={i}
+                  key={row[0]}
                   style={{
-                    height: 14,
+                    height: 18,
                     display: 'flex',
                     alignItems: 'center',
                     fontSize: 10,
@@ -154,31 +154,40 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ todayKey, exams, goals
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  {label}
+                  {heatmap.monthLabels[rowIdx] !== null &&
+                  (rowIdx === 0 || heatmap.monthLabels[rowIdx] !== heatmap.monthLabels[rowIdx - 1])
+                    ? `${heatmap.monthLabels[rowIdx]}月`
+                    : ''}
                 </div>
               ))}
             </div>
 
-            <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
-              {heatmap.weeks.map((col, colIdx) => (
-                <div key={col[0]} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5, flexShrink: 0 }}>
+              {/* Weekday header */}
+              <div style={{ display: 'flex', gap: 5 }}>
+                {['周一', '周二', '周三', '周四', '周五', '周六', '周日'].map((label) => (
                   <div
+                    key={label}
                     style={{
+                      width: 18,
                       height: 14,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
                       fontSize: 10,
                       color: 'var(--subtle)',
-                      whiteSpace: 'nowrap',
                     }}
                   >
-                    {heatmap.monthLabels[colIdx] !== null &&
-                    (colIdx === 0 || heatmap.monthLabels[colIdx] !== heatmap.monthLabels[colIdx - 1])
-                      ? `${heatmap.monthLabels[colIdx]}月`
-                      : ''}
+                    {label}
                   </div>
-                  {col.map((dateKey) => {
+                ))}
+              </div>
+              {heatmap.weeks.map((row) => (
+                <div key={row[0]} style={{ display: 'flex', gap: 5 }}>
+                  {row.map((dateKey) => {
                     const inRange = dateKey >= heatmap.start && dateKey <= heatmap.end;
                     if (!inRange) {
-                      return <div key={dateKey} style={{ width: 14, height: 14 }} />;
+                      return <div key={dateKey} style={{ width: 18, height: 18 }} />;
                     }
                     const stat = heatmap.doneByDate.get(dateKey) || { done: 0, total: 0 };
                     const isToday = dateKey === todayKey;
@@ -192,9 +201,9 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ todayKey, exams, goals
                             : `${short}：暂无目标`
                         }
                         style={{
-                          width: 14,
-                          height: 14,
-                          borderRadius: 4,
+                          width: 18,
+                          height: 18,
+                          borderRadius: 5,
                           background: LEVELS[levelOf(stat.done)],
                           outline: isToday ? '1.5px solid #111111' : 'none',
                           outlineOffset: 1,
@@ -223,7 +232,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ todayKey, exams, goals
             {LEVELS.map((c) => (
               <span
                 key={c}
-                style={{ width: 12, height: 12, borderRadius: 3, background: c, display: 'inline-block' }}
+                style={{ width: 14, height: 14, borderRadius: 4, background: c, display: 'inline-block' }}
               />
             ))}
             <span>多</span>
