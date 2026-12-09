@@ -73,7 +73,6 @@ export function formatChineseDate(dateKey: string): {
 }
 
 export function createSeedStore(todayKey: string): PlanStore {
-  const yesterdayKey = shiftDateKey(todayKey, -1);
 
   return {
     version: 2,
@@ -108,44 +107,6 @@ export function createSeedStore(todayKey: string): PlanStore {
         createdAt: new Date().toISOString(),
       },
     ],
-    logs: [
-      {
-        id: 'l-1',
-        date: todayKey,
-        content: '背诵并默写毛概前四章重要时间节点与历史意义对照表。',
-        subject: '毛概',
-        minutes: 65,
-        takeaway: '按时间线串联记忆比死记硬背段落效率高很多。',
-        createdAt: new Date().toISOString(),
-      },
-      {
-        id: 'l-2',
-        date: yesterdayKey,
-        content: '梳理计算机组成原理存储系统层次结构与 Cache 地址映射计算题。',
-        subject: '计算机组成原理',
-        minutes: 100,
-        takeaway: '组相联映射的 Tag / Index / Offset 位数切分一定要先看主存块大小。',
-        createdAt: new Date().toISOString(),
-      },
-    ],
-    unfinished: [
-      {
-        id: 'u-1',
-        originDate: yesterdayKey,
-        title: '补做离散数学图论欧拉图与哈密顿图判定练习题',
-        subject: '离散数学',
-        reason: '充要条件与必要条件容易混淆，需对照例题再过一遍',
-        resolved: false,
-        createdAt: new Date().toISOString(),
-      },
-    ],
-    reflections: {
-      [todayKey]: {
-        date: todayKey,
-        note: '距离毛概首场考试还有不到三周，每天保持毛概背诵 + 一门理科刷题的节奏。',
-        updatedAt: new Date().toISOString(),
-      },
-    },
   };
 }
 
@@ -155,9 +116,6 @@ export function createEmptyStore(): PlanStore {
     isDemoData: false,
     exams: FIXED_EXAMS,
     goals: [],
-    logs: [],
-    unfinished: [],
-    reflections: {},
   };
 }
 
@@ -180,9 +138,6 @@ export function loadStore(todayKey: string): PlanStore {
       isDemoData: Boolean(parsed.isDemoData),
       exams: Array.isArray(parsed.exams) && parsed.exams.length > 0 ? parsed.exams : FIXED_EXAMS,
       goals: Array.isArray(parsed.goals) ? parsed.goals : [],
-      logs: Array.isArray(parsed.logs) ? parsed.logs : [],
-      unfinished: Array.isArray(parsed.unfinished) ? parsed.unfinished : [],
-      reflections: parsed.reflections && typeof parsed.reflections === 'object' ? parsed.reflections : {},
     };
     if (legacyRaw) {
       // 旧 key 下的数据迁移到新 key，之后不再读旧 key

@@ -21,39 +21,9 @@ export interface StudyGoal {
   createdAt: string;
 }
 
-export interface StudyLogEntry {
-  id: string;
-  date: string; // YYYY-MM-DD
-  content: string;
-  subject: string;
-  minutes: number;
-  takeaway?: string;
-  createdAt: string;
-}
-
-export interface UnfinishedItem {
-  id: string;
-  originDate: string; // YYYY-MM-DD
-  title: string;
-  subject: string;
-  reason?: string;
-  resolved: boolean;
-  resolvedDate?: string;
-  createdAt: string;
-}
-
-export interface DailyReflection {
-  date: string;
-  note: string;
-  updatedAt: string;
-}
-
 export interface PlanStore {
   version: number;
   isDemoData?: boolean;
   exams: ExamSubject[];
   goals: StudyGoal[];
-  logs: StudyLogEntry[];
-  unfinished: UnfinishedItem[];
-  reflections: Record<string, DailyReflection>;
 }

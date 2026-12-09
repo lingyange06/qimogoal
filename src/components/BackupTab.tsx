@@ -106,8 +106,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({
             />
           </div>
           <div className="tabular" style={{ fontSize: 13, color: 'var(--muted)' }}>
-            当前本地存储：{store.exams.length} 门考试 · {store.goals.length} 条目标 · {store.logs.length} 条学习记录 ·{' '}
-            {store.unfinished.length} 条结转项
+            当前本地存储：{store.exams.length} 门考试 · {store.goals.length} 条目标
           </div>
         </div>
       </section>

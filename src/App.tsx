@@ -1,24 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowRight,
   BarChart2,
   BookOpen,
   Check,
   ChevronLeft,
   ChevronRight,
   Clock,
-  CornerDownRight,
   Database,
   Lock,
   Plus,
   Trash2,
 } from 'lucide-react';
-import type {
-  PlanStore,
-  StudyGoal,
-  StudyLogEntry,
-  UnfinishedItem,
-} from './types';
+import type { PlanStore, StudyGoal } from './types';
 import {
   createEmptyStore,
   createSeedStore,
@@ -87,15 +80,6 @@ export function App() {
   const [goalSubject, setGoalSubject] = useState<string>(subjectPills[0] || '毛概');
   const [goalMinutes, setGoalMinutes] = useState('45');
 
-  const [logContent, setLogContent] = useState('');
-  const [logSubject, setLogSubject] = useState<string>(subjectPills[0] || '毛概');
-  const [logMinutes, setLogMinutes] = useState('60');
-  const [logTakeaway, setLogTakeaway] = useState('');
-
-  const [unfinishedTitle, setUnfinishedTitle] = useState('');
-  const [unfinishedSubject, setUnfinishedSubject] = useState<string>(subjectPills[0] || '毛概');
-  const [unfinishedReason, setUnfinishedReason] = useState('');
-  const [showResolved, setShowResolved] = useState(false);
 
   useEffect(() => {
     saveStore(store);
@@ -116,30 +100,6 @@ export function App() {
   const completedGoalsCount = dayGoals.filter((g) => g.completed).length;
   const goalProgressPct =
     dayGoals.length > 0 ? Math.round((completedGoalsCount / dayGoals.length) * 100) : 0;
-
-  const dayLogs = useMemo(
-    () => store.logs.filter((l) => l.date === selectedDate),
-    [store.logs, selectedDate]
-  );
-  const dayTotalMinutes = dayLogs.reduce((sum, l) => sum + l.minutes, 0);
-  const dayTotalHours = (dayTotalMinutes / 60).toFixed(1);
-
-  const activeUnfinished = useMemo(
-    () =>
-      store.unfinished
-        .filter((u) => !u.resolved)
-        .sort((a, b) => b.originDate.localeCompare(a.originDate)),
-    [store.unfinished]
-  );
-
-  const resolvedUnfinished = useMemo(
-    () =>
-      store.unfinished
-        .filter((u) => u.resolved)
-        .sort((a, b) => (b.resolvedDate || b.originDate).localeCompare(a.resolvedDate || a.originDate))
-        .slice(0, 8),
-    [store.unfinished]
-  );
 
   const sortedExams = useMemo(
     () =>
@@ -206,132 +166,6 @@ export function App() {
       goals: prev.goals.filter((g) => g.id !== id),
     }));
   };
-
-  const handleDeferGoalToUnfinished = (goal: StudyGoal) => {
-    const item: UnfinishedItem = {
-      id: uid('unf'),
-      originDate: goal.date,
-      title: goal.title,
-      subject: goal.subject,
-      reason: '从当日目标结转',
-      resolved: false,
-      createdAt: new Date().toISOString(),
-    };
-    setStore((prev) => ({
-      ...prev,
-      isDemoData: false,
-      goals: prev.goals.filter((g) => g.id !== goal.id),
-      unfinished: [item, ...prev.unfinished],
-    }));
-  };
-
-  const handleAddLog = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!logContent.trim()) return;
-    const mins = parseInt(logMinutes, 10);
-    const nextLog: StudyLogEntry = {
-      id: uid('log'),
-      date: selectedDate,
-      content: logContent.trim(),
-      subject: logSubject || subjectPills[0],
-      minutes: Number.isFinite(mins) && mins > 0 ? mins : 30,
-      takeaway: logTakeaway.trim() || undefined,
-      createdAt: new Date().toISOString(),
-    };
-    setStore((prev) => ({
-      ...prev,
-      isDemoData: false,
-      logs: [nextLog, ...prev.logs],
-    }));
-    setLogContent('');
-    setLogTakeaway('');
-  };
-
-  const handleDeleteLog = (id: string) => {
-    setStore((prev) => ({
-      ...prev,
-      logs: prev.logs.filter((l) => l.id !== id),
-    }));
-  };
-
-  const handleAddUnfinished = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!unfinishedTitle.trim()) return;
-    const nextItem: UnfinishedItem = {
-      id: uid('unf'),
-      originDate: selectedDate,
-      title: unfinishedTitle.trim(),
-      subject: unfinishedSubject || subjectPills[0],
-      reason: unfinishedReason.trim() || undefined,
-      resolved: false,
-      createdAt: new Date().toISOString(),
-    };
-    setStore((prev) => ({
-      ...prev,
-      isDemoData: false,
-      unfinished: [nextItem, ...prev.unfinished],
-    }));
-    setUnfinishedTitle('');
-    setUnfinishedReason('');
-  };
-
-  const handlePullUnfinishedToSelectedDate = (item: UnfinishedItem) => {
-    const newGoal: StudyGoal = {
-      id: uid('goal'),
-      date: selectedDate,
-      title: item.title,
-      subject: item.subject,
-      completed: false,
-      createdAt: new Date().toISOString(),
-    };
-    setStore((prev) => ({
-      ...prev,
-      isDemoData: false,
-      goals: [newGoal, ...prev.goals],
-      unfinished: prev.unfinished.map((u) =>
-        u.id === item.id ? { ...u, resolved: true, resolvedDate: selectedDate } : u
-      ),
-    }));
-  };
-
-  const handleToggleUnfinishedResolved = (id: string) => {
-    setStore((prev) => ({
-      ...prev,
-      unfinished: prev.unfinished.map((u) =>
-        u.id === id
-          ? {
-              ...u,
-              resolved: !u.resolved,
-              resolvedDate: !u.resolved ? selectedDate : undefined,
-            }
-          : u
-      ),
-    }));
-  };
-
-  const handleDeleteUnfinished = (id: string) => {
-    setStore((prev) => ({
-      ...prev,
-      unfinished: prev.unfinished.filter((u) => u.id !== id),
-    }));
-  };
-
-  const handleReflectionChange = (note: string) => {
-    setStore((prev) => ({
-      ...prev,
-      isDemoData: false,
-      reflections: {
-        ...prev.reflections,
-        [selectedDate]: {
-          date: selectedDate,
-          note,
-          updatedAt: new Date().toISOString(),
-        },
-      },
-    }));
-  };
-
-  const currentReflection = store.reflections[selectedDate]?.note || '';
 
   const handleUnlock = (remember7Days: boolean) => {
     try {
@@ -475,12 +309,7 @@ export function App() {
         )}
 
         {activeTab === 'overview' ? (
-          <OverviewTab
-            todayKey={todayKey}
-            exams={store.exams}
-            goals={store.goals}
-            logs={store.logs}
-          />
+          <OverviewTab todayKey={todayKey} exams={store.exams} />
         ) : activeTab === 'backup' ? (
           <BackupTab
             store={store}
@@ -546,40 +375,8 @@ export function App() {
                 );
               })}
 
-              {/* 3 KPI Summary Tiles (4/4/4) */}
-              <div className="col-4 kpi-tile">
-                <div className="kpi-label">当日目标完成</div>
-                <div className="kpi-value tabular">
-                  {completedGoalsCount} / {dayGoals.length}
-                </div>
-                <div>
-                  <div className="kpi-caption tabular">
-                    {dayGoals.length === 0 ? '尚未设定目标' : `达成率 ${goalProgressPct}%`}
-                  </div>
-                  <div className="progress-track">
-                    <div className="progress-fill" style={{ width: `${goalProgressPct}%` }} />
-                  </div>
-                </div>
-              </div>
-
-              <div className="col-4 kpi-tile">
-                <div className="kpi-label">当日学习时长</div>
-                <div className="kpi-value tabular">{dayTotalHours} h</div>
-                <div className="kpi-caption tabular">
-                  共 {dayLogs.length} 条记录（{dayTotalMinutes} 分钟）
-                </div>
-              </div>
-
-              <div className="col-4 kpi-tile">
-                <div className="kpi-label">待结转未完成</div>
-                <div className="kpi-value tabular">{activeUnfinished.length} 项</div>
-                <div className="kpi-caption">
-                  {activeUnfinished.length === 0 ? '暂无积压任务' : '可一键移入今日目标'}
-                </div>
-              </div>
-
-              {/* Left 6 cols: Daily Goals */}
-              <section className="col-6 panel">
+              {/* Daily Goals */}
+              <section className="col-12 panel">
                 <div className="panel-header">
                   <div className="panel-title-group">
                     <h2 className="panel-title">今日学习目标</h2>
@@ -588,6 +385,10 @@ export function App() {
                     </span>
                   </div>
                   <span className="kpi-caption">点选科目快速录入</span>
+                </div>
+
+                <div className="progress-track" style={{ marginBottom: 14 }}>
+                  <div className="progress-fill" style={{ width: `${goalProgressPct}%` }} />
                 </div>
 
                 <form className="composer-box" onSubmit={handleAddGoal}>
@@ -680,16 +481,6 @@ export function App() {
                           </div>
                         </div>
                         <div className="row-actions">
-                          {!goal.completed && (
-                            <button
-                              type="button"
-                              className="ghost-btn"
-                              title="暂未完成，移入未完成结转池"
-                              onClick={() => handleDeferGoalToUnfinished(goal)}
-                            >
-                              结转
-                            </button>
-                          )}
                           <button
                             type="button"
                             className="tiny-icon-btn danger"
@@ -703,282 +494,6 @@ export function App() {
                     ))}
                   </div>
                 )}
-              </section>
-
-              {/* Right 6 cols: Study Log */}
-              <section className="col-6 panel">
-                <div className="panel-header">
-                  <div className="panel-title-group">
-                    <h2 className="panel-title">今日学习内容</h2>
-                    <span className="count-chip tabular">{dayLogs.length} 条</span>
-                  </div>
-                  <span className="kpi-caption tabular">累计 {dayTotalMinutes} 分钟</span>
-                </div>
-
-                <form className="composer-box" onSubmit={handleAddLog}>
-                  <div className="composer-row">
-                    <input
-                      className="input-field"
-                      placeholder="记录刚学完的内容（如：离散图论例题）..."
-                      value={logContent}
-                      onChange={(e) => setLogContent(e.target.value)}
-                    />
-                  </div>
-                  <div className="composer-row">
-                    <input
-                      className="input-field"
-                      placeholder="核心收获 / 易错点备注（可选）"
-                      value={logTakeaway}
-                      onChange={(e) => setLogTakeaway(e.target.value)}
-                    />
-                  </div>
-                  <div className="composer-row">
-                    <div className="subject-pills-group" role="group" aria-label="选择学习科目">
-                      {subjectPills.map((subj) => (
-                        <button
-                          key={subj}
-                          type="button"
-                          className={`subject-pick-btn ${logSubject === subj ? 'active' : ''}`}
-                          onClick={() => setLogSubject(subj)}
-                        >
-                          {subj}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="composer-row">
-                    <input
-                      type="number"
-                      min={5}
-                      step={5}
-                      className="input-field tabular"
-                      value={logMinutes}
-                      onChange={(e) => setLogMinutes(e.target.value)}
-                      style={{ width: 84 }}
-                      title="实际学习时长（分钟）"
-                    />
-                    <span style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap' }}>分钟</span>
-                    <button type="submit" className="primary-btn" style={{ marginLeft: 'auto' }}>
-                      <Plus size={14} /> 记录内容
-                    </button>
-                  </div>
-                </form>
-
-                {dayLogs.length === 0 ? (
-                  <div className="empty-state">
-                    {dateInfo.short}还没有学习内容记录，每学完一段就记一笔，成就感会很直观。
-                  </div>
-                ) : (
-                  <div className="row-list">
-                    {dayLogs.map((log) => (
-                      <div key={log.id} className="row-card">
-                        <div style={{ minWidth: 0, flex: 1 }}>
-                          <div className="row-text">{log.content}</div>
-                          {log.takeaway && (
-                            <div
-                              style={{
-                                marginTop: 6,
-                                padding: '6px 10px',
-                                background: 'var(--surface)',
-                                borderRadius: 8,
-                                fontSize: 12,
-                                color: 'var(--muted)',
-                                display: 'flex',
-                                alignItems: 'flex-start',
-                                gap: 6,
-                              }}
-                            >
-                              <CornerDownRight size={13} style={{ marginTop: 2, flexShrink: 0 }} />
-                              <span>{log.takeaway}</span>
-                            </div>
-                          )}
-                          <div className="row-meta">
-                            <span className="subject-pill">{log.subject}</span>
-                            <span className="tabular" style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                              <Clock size={11} /> {log.minutes} 分钟
-                            </span>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          className="tiny-icon-btn danger"
-                          title="删除记录"
-                          onClick={() => handleDeleteLog(log.id)}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-
-              {/* Bottom Left 8 cols: Unfinished & Carry-over Pool */}
-              <section className="col-8 panel">
-                <div className="panel-header">
-                  <div className="panel-title-group">
-                    <h2 className="panel-title">未完成内容与跨日结转</h2>
-                    <span className="count-chip tabular">{activeUnfinished.length} 项待处理</span>
-                  </div>
-                  {resolvedUnfinished.length > 0 && (
-                    <button
-                      type="button"
-                      className="ghost-btn"
-                      onClick={() => setShowResolved((v) => !v)}
-                    >
-                      {showResolved ? '隐藏已解决' : `查看已解决 (${resolvedUnfinished.length})`}
-                    </button>
-                  )}
-                </div>
-
-                <form className="composer-box" onSubmit={handleAddUnfinished}>
-                  <div className="composer-row">
-                    <input
-                      className="input-field"
-                      placeholder="记录今天没来得及完成、或卡住待补的知识点..."
-                      value={unfinishedTitle}
-                      onChange={(e) => setUnfinishedTitle(e.target.value)}
-                    />
-                  </div>
-                  <div className="composer-row">
-                    <div className="subject-pills-group" role="group" aria-label="选择未完成科目">
-                      {subjectPills.map((subj) => (
-                        <button
-                          key={subj}
-                          type="button"
-                          className={`subject-pick-btn ${unfinishedSubject === subj ? 'active' : ''}`}
-                          onClick={() => setUnfinishedSubject(subj)}
-                        >
-                          {subj}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="composer-row">
-                    <input
-                      className="input-field"
-                      placeholder="未完成原因 / 卡点说明（可选）"
-                      value={unfinishedReason}
-                      onChange={(e) => setUnfinishedReason(e.target.value)}
-                    />
-                    <button type="submit" className="primary-btn">
-                      <Plus size={14} /> 记入未完成
-                    </button>
-                  </div>
-                </form>
-
-                {activeUnfinished.length === 0 ? (
-                  <div className="empty-state">
-                    太棒了，当前没有积压的未完成事项。保持节奏！
-                  </div>
-                ) : (
-                  <div className="row-list">
-                    {activeUnfinished.map((item) => {
-                      const originShort = formatChineseDate(item.originDate).short;
-                      const isFromSelected = item.originDate === selectedDate;
-                      return (
-                        <div key={item.id} className="row-card">
-                          <div style={{ minWidth: 0, flex: 1 }}>
-                            <div className="row-text">{item.title}</div>
-                            {item.reason && (
-                              <div style={{ marginTop: 4, fontSize: 12, color: 'var(--muted)' }}>
-                                备注：{item.reason}
-                              </div>
-                            )}
-                            <div className="row-meta">
-                              <span className="subject-pill warn">
-                                {isFromSelected ? '今日记入' : `来自 ${originShort}`}
-                              </span>
-                              <span className="subject-pill">{item.subject}</span>
-                            </div>
-                          </div>
-                          <div className="row-actions">
-                            <button
-                              type="button"
-                              className="ghost-btn"
-                              title={`移入 ${dateInfo.short} 的学习目标`}
-                              onClick={() => handlePullUnfinishedToSelectedDate(item)}
-                            >
-                              移入目标 <ArrowRight size={12} />
-                            </button>
-                            <button
-                              type="button"
-                              className="ghost-btn"
-                              onClick={() => handleToggleUnfinishedResolved(item.id)}
-                            >
-                              <Check size={12} /> 已解决
-                            </button>
-                            <button
-                              type="button"
-                              className="tiny-icon-btn danger"
-                              title="删除"
-                              onClick={() => handleDeleteUnfinished(item.id)}
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {showResolved && resolvedUnfinished.length > 0 && (
-                  <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--border)' }}>
-                    <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>
-                      最近已解决的结转项
-                    </div>
-                    <div className="row-list">
-                      {resolvedUnfinished.map((item) => (
-                        <div key={item.id} className="row-card" style={{ opacity: 0.72 }}>
-                          <div style={{ minWidth: 0, flex: 1 }}>
-                            <div className="row-text done">{item.title}</div>
-                            <div className="row-meta">
-                              <span className="subject-pill">{item.subject}</span>
-                              <span>
-                                解决于 {item.resolvedDate ? formatChineseDate(item.resolvedDate).short : '近期'}
-                              </span>
-                            </div>
-                          </div>
-                          <div className="row-actions">
-                            <button
-                              type="button"
-                              className="ghost-btn"
-                              onClick={() => handleToggleUnfinishedResolved(item.id)}
-                            >
-                              恢复
-                            </button>
-                            <button
-                              type="button"
-                              className="tiny-icon-btn danger"
-                              onClick={() => handleDeleteUnfinished(item.id)}
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </section>
-
-              {/* Bottom Right 4 cols: Daily Reflection */}
-              <section className="col-4 panel">
-                <div className="panel-header">
-                  <div className="panel-title-group">
-                    <h2 className="panel-title">每日复盘小结</h2>
-                  </div>
-                  <span className="kpi-caption">自动保存</span>
-                </div>
-                <textarea
-                  className="textarea-field"
-                  rows={8}
-                  placeholder="记录今天的学习状态、薄弱知识点，以及明天起床后最先要做的事情..."
-                  value={currentReflection}
-                  onChange={(e) => handleReflectionChange(e.target.value)}
-                  style={{ flex: 1, minHeight: 190 }}
-                />
               </section>
             </div>
           </>

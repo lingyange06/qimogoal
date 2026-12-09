@@ -282,32 +282,6 @@ button {
   grid-column: span 12;
 }
 
-/* KPI Tiles */
-.kpi-tile {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  padding: 18px 20px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  min-height: 118px;
-}
-
-.kpi-label {
-  font-size: 13px;
-  color: var(--muted);
-  font-weight: 500;
-}
-
-.kpi-value {
-  font-size: 30px;
-  line-height: 1.15;
-  font-weight: 400;
-  color: var(--text);
-  margin: 10px 0 6px;
-}
-
 .kpi-caption {
   font-size: 12px;
   color: var(--subtle);
@@ -392,22 +366,6 @@ button {
 }
 
 .input-field:focus {
-  border-color: var(--accent);
-}
-
-.textarea-field {
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--ground);
-  font-size: 13px;
-  line-height: 1.55;
-  resize: vertical;
-  outline: none;
-}
-
-.textarea-field:focus {
   border-color: var(--accent);
 }
 
@@ -618,13 +576,6 @@ button {
 }
 
 /* Overview & Chart */
-.chart-wrap {
-  background: var(--raised);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-inner);
-  padding: 16px;
-}
-
 .settings-section {
   display: grid;
   grid-template-columns: 360px 1fr;
@@ -740,17 +691,6 @@ button {
     gap: 12px;
   }
 
-  .kpi-tile {
-    padding: 14px;
-    min-height: 98px;
-    border-radius: 14px;
-  }
-
-  .kpi-value {
-    font-size: 24px;
-    margin: 6px 0 4px;
-  }
-
   .panel {
     padding: 16px 14px;
     border-radius: 16px;
@@ -764,8 +704,7 @@ button {
 
   /* Prevent iOS Safari auto-zoom on input focus */
   .input-field,
-  .select-field,
-  .textarea-field {
+  .select-field {
     font-size: 16px;
   }
 
@@ -814,14 +753,6 @@ button {
     width: 22px;
     height: 22px;
     border-radius: 6px;
-  }
-
-  .chart-bars-grid {
-    gap: 4px !important;
-  }
-
-  .chart-labels-grid {
-    gap: 4px !important;
   }
 
   .mobile-bottom-nav {
