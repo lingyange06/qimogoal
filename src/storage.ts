@@ -1,6 +1,6 @@
 import type { ExamSubject, PlanStore } from './types';
 
-const STORAGE_KEY = 'plan_store_v2';
+export const STORAGE_KEY = 'plan_store_v2';
 const LEGACY_STORAGE_KEY = 'qimogoal_store_v2'; // 旧版数据迁移用，读到后会自动转存到新 key
 
 export const FIXED_EXAMS: ExamSubject[] = [
@@ -158,6 +158,31 @@ export function saveStore(store: PlanStore): void {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
   } catch {
     // Ignore storage quota errors gracefully
+  }
+}
+
+// 删掉的目标 id：另一份客户端（装好的 App / 浏览器标签页）还留着它时，
+// 会把它推回云端；本地从云端拉回来时要跳过这些 id，免得删掉的目标复活。只记最近 200 个。
+const DELETED_GOAL_IDS_KEY = 'plan_deleted_goal_ids_v1';
+
+export function getDeletedGoalIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(DELETED_GOAL_IDS_KEY);
+    if (!raw) return new Set();
+    const arr = JSON.parse(raw);
+    return new Set(Array.isArray(arr) ? arr.filter((x): x is string => typeof x === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export function recordDeletedGoalIds(ids: string[]): void {
+  try {
+    const set = getDeletedGoalIds();
+    ids.forEach((id) => set.add(id));
+    localStorage.setItem(DELETED_GOAL_IDS_KEY, JSON.stringify([...set].slice(-200)));
+  } catch {
+    // 记不住也不影响使用
   }
 }
 

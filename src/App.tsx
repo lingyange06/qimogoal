@@ -24,9 +24,12 @@ import {
   FIXED_EXAMS,
   formatChineseDate,
   formatDateKey,
+  getDeletedGoalIds,
   loadStore,
+  recordDeletedGoalIds,
   saveStore,
   shiftDateKey,
+  STORAGE_KEY,
 } from './storage';
 import { fetchPhotoIndex, uploadPhoto } from './lib/photos';
 import { OverviewTab } from './components/OverviewTab';
@@ -213,6 +216,63 @@ export function App() {
     };
   }, []);
 
+  // 从云端拉回今天的目标并合并：装好的 App 和浏览器标签页各存一份本地数据，
+  // 之前只推不拉，两边互相覆盖，云端永远是最后一次同步的那一份。
+  // 合并只做加法：云端有、本地没有的就加进来；同一条只要有一边打了勾就算打勾；
+  // 本地删掉的目标（记在删除列表里）不会被云端复活；本地已是新版计划时不复活旧版计划任务。
+  const pullAndMergeTodayGoals = async (key: string) => {
+    try {
+      const res = await fetch('/api/goals-sync');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data || data.date !== key || !Array.isArray(data.goals)) return;
+      const cloudGoals = data.goals as {
+        id: string;
+        title: string;
+        subject: string;
+        startTime?: string;
+        endTime?: string;
+        completed?: boolean;
+      }[];
+      const deleted = getDeletedGoalIds();
+      const now = new Date().toISOString();
+      setStore((prev) => {
+        if (prev.isDemoData) return prev;
+        const localIds = new Set(prev.goals.map((g) => g.id));
+        const hasV2Plan = prev.goals.some((g) => g.id.startsWith('maogai-plan-v2-'));
+        const toAdd: StudyGoal[] = [];
+        for (const cg of cloudGoals) {
+          if (localIds.has(cg.id)) continue;
+          if (deleted.has(cg.id)) continue;
+          if (hasV2Plan && cg.id.startsWith('maogai-plan-')) continue;
+          toAdd.push({
+            id: cg.id,
+            date: key,
+            title: cg.title,
+            subject: cg.subject,
+            completed: !!cg.completed,
+            startTime: cg.startTime || undefined,
+            endTime: cg.endTime || undefined,
+            createdAt: now,
+          });
+        }
+        let changed = toAdd.length > 0;
+        const merged = prev.goals.map((g) => {
+          const cg = cloudGoals.find((c) => c.id === g.id);
+          if (cg && cg.completed && !g.completed) {
+            changed = true;
+            return { ...g, completed: true };
+          }
+          return g;
+        });
+        if (!changed) return prev;
+        return { ...prev, goals: [...toAdd, ...merged] };
+      });
+    } catch {
+      // 拉失败不打扰使用
+    }
+  };
+
   // 同步今日目标到云端：提醒任务和监控 Space 靠它才知道今天的目标和截止时间。
   // 只推当天的目标；示例数据不同步；同步失败不打扰使用。
   // 两条路：改动目标后 1.5 秒推一次，外加每 3 分钟定时推一次兜底（断网漏推也能补上）。
@@ -237,11 +297,34 @@ export function App() {
     const id = window.setInterval(() => {
       const s = storeRef.current;
       if (s.isDemoData) return;
+      pullAndMergeTodayGoals(todayKeyRef.current);
       pushTodayGoals(s, todayKeyRef.current).catch(() => {
         // 同步失败不打扰使用，下个 3 分钟再试
       });
     }, 180000);
     return () => window.clearInterval(id);
+  }, []);
+
+  // 打开时从云端拉一次：另一份客户端加的目标立刻合进来
+  useEffect(() => {
+    pullAndMergeTodayGoals(todayKeyRef.current);
+    // 只在打开时跑一次
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 另一个标签页 / 装好的 App 改了本地数据时，当前页面跟着更新
+  // （同源共享 localStorage 才有效；不同浏览器之间靠上面的云端合并）
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEY) return;
+      try {
+        setStore(loadStore(todayKeyRef.current));
+      } catch {
+        // 读失败就保持当前状态
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
   // Derived data for selectedDate
@@ -344,6 +427,10 @@ export function App() {
     }));
     // 替换掉旧版计划任务（maogai-plan-*），只保留新版；用户自己加的目标不受影响
     const newIds = new Set(MAOGAI_PLAN.map((p) => maogaiPlanId(p.date)));
+    // 被替换掉的旧版任务记进删除列表，免得云端合并时又复活回来
+    recordDeletedGoalIds(
+      store.goals.filter((g) => g.id.startsWith('maogai-plan-') && !newIds.has(g.id)).map((g) => g.id)
+    );
     setStore((prev) => ({
       ...prev,
       isDemoData: false,
@@ -361,6 +448,7 @@ export function App() {
   };
 
   const handleDeleteGoal = (id: string) => {
+    recordDeletedGoalIds([id]);
     setStore((prev) => ({
       ...prev,
       goals: prev.goals.filter((g) => g.id !== id),
