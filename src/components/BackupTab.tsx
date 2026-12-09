@@ -1,10 +1,12 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Download, Upload, RotateCcw } from 'lucide-react';
-import type { PlanStore } from '../types';
-import { formatDateKey } from '../storage';
+import type { PhotoRecord, PlanStore } from '../types';
+import { formatChineseDate, formatDateKey } from '../storage';
 
 interface BackupTabProps {
   store: PlanStore;
+  photos: PhotoRecord[];
+  onOpenPhoto: (url: string) => void;
   onImportStore: (next: PlanStore) => void;
   onClearAll: () => void;
   onResetDemo: () => void;
@@ -12,12 +14,30 @@ interface BackupTabProps {
 
 export const BackupTab: React.FC<BackupTabProps> = ({
   store,
+  photos,
+  onOpenPhoto,
   onImportStore,
   onClearAll,
   onResetDemo,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  // 照片按日期归档：最新一天在最上面，同张图只出现一次
+  const photosByDate = useMemo(() => {
+    const seen = new Set<string>();
+    const groups = new Map<string, PhotoRecord[]>();
+    const sorted = [...photos].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    for (const p of sorted) {
+      if (!p.url || seen.has(p.url)) continue;
+      seen.add(p.url);
+      const key = p.date || '未标注日期';
+      const list = groups.get(key) || [];
+      list.push(p);
+      groups.set(key, list);
+    }
+    return [...groups.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+  }, [photos]);
 
   const handleExport = () => {
     const payload = JSON.stringify(store, null, 2);
@@ -80,8 +100,8 @@ export const BackupTab: React.FC<BackupTabProps> = ({
         <div className="settings-label">
           <h3>导出与恢复备份</h3>
           <p>
-            由于网站纯前端托管在 Vercel（无后端数据库），更换设备或清理浏览器缓存前，建议导出一份 JSON
-            备份文件。
+            更换设备或清理浏览器缓存前，建议导出一份 JSON
+            备份文件。照片文件存在 Vercel Blob，不在 JSON 里；但 JSON 会带上照片链接，导入后照样能看。
           </p>
         </div>
         <div className="settings-panel">
@@ -108,6 +128,57 @@ export const BackupTab: React.FC<BackupTabProps> = ({
           <div className="tabular" style={{ fontSize: 13, color: 'var(--muted)' }}>
             当前本地存储：{store.exams.length} 门考试 · {store.goals.length} 条目标
           </div>
+        </div>
+      </section>
+
+      <section className="settings-section">
+        <div className="settings-label">
+          <h3>照片记录</h3>
+          <p>每天上传的任务照片都在这里，按日期归档；照片文件存在 Vercel Blob，点开看大图。</p>
+        </div>
+        <div className="settings-panel">
+          {photosByDate.length === 0 ? (
+            <div style={{ fontSize: 13, color: 'var(--subtle)' }}>还没有上传过照片。</div>
+          ) : (
+            photosByDate.map(([date, list]) => (
+              <div key={date} style={{ marginBottom: 14 }}>
+                <div className="tabular" style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>
+                  {date === '未标注日期'
+                    ? '未标注日期'
+                    : `${formatChineseDate(date).full}（${formatChineseDate(date).weekday}）`}{' '}
+                  · {list.length} 张
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {list.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => onOpenPhoto(p.url)}
+                      title={`${p.title} · ${p.subject}`}
+                      style={{ padding: 0, border: 'none', background: 'none', cursor: 'pointer' }}
+                    >
+                      <img
+                        src={p.url}
+                        alt={`${p.title}的记录照片`}
+                        loading="lazy"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).style.display = 'none';
+                        }}
+                        style={{
+                          width: 84,
+                          height: 84,
+                          objectFit: 'cover',
+                          borderRadius: 8,
+                          display: 'block',
+                          border: '1px solid var(--rule)',
+                        }}
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </section>
 

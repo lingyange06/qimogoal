@@ -64,10 +64,12 @@ export default async function handler(req, res) {
     createdAt: new Date().toISOString(),
   };
 
-  // 追加到共享索引：单人使用，直接读改写
+  // 追加到共享索引：单人使用，直接读改写；按 URL 去重防重复提交，索引只保留最近 1000 条防无限变大
+  // （被截掉的老记录只是不在列表里显示，照片文件本身还留在 Blob 里）
   const photos = await readIndex();
-  photos.push(entry);
-  await put(INDEX_PATH, JSON.stringify({ photos }), {
+  if (!photos.some((p) => p.url === entry.url)) photos.push(entry);
+  const capped = photos.slice(-1000);
+  await put(INDEX_PATH, JSON.stringify({ photos: capped }), {
     access: 'public',
     contentType: 'application/json',
     addRandomSuffix: false,

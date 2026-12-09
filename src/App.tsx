@@ -112,11 +112,11 @@ export function App() {
 
   // Task photos (Vercel Blob): local goal.photoUrl + shared index from /api/photos
   const [photoIndex, setPhotoIndex] = useState<PhotoRecord[]>([]);
-  const [photoIndexReady, setPhotoIndexReady] = useState(false);
   const [uploadingGoalId, setUploadingGoalId] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState('');
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [pendingPhotoGoalId, setPendingPhotoGoalId] = useState<string | null>(null);
+  const [expandedPhotoGoalId, setExpandedPhotoGoalId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
 
@@ -128,13 +128,10 @@ export function App() {
     let cancelled = false;
     fetchPhotoIndex()
       .then(({ photos }) => {
-        if (!cancelled) {
-          setPhotoIndex(photos);
-          setPhotoIndexReady(true);
-        }
+        if (!cancelled) setPhotoIndex(photos);
       })
       .catch(() => {
-        if (!cancelled) setPhotoIndexReady(true);
+        // 索引读不到（比如本地开发没有 /api）就当作没有照片，不阻塞页面
       });
     return () => {
       cancelled = true;
@@ -229,35 +226,12 @@ export function App() {
     }));
   };
 
-  // Photo for a goal: this phone's own record first, else the shared index
+  // Photo for a goal: this phone's own record first, else the latest matching shared-index entry
   const photoForGoal = (goal: StudyGoal): string | null => {
     if (goal.photoUrl) return goal.photoUrl;
-    const found = photoIndex.find((p) => p.goalId === goal.id);
-    return found ? found.url : null;
+    const matches = photoIndex.filter((p) => p.goalId === goal.id);
+    return matches.length > 0 ? matches[matches.length - 1].url : null;
   };
-
-  // Photos for the selected date: today's goals (local or index) + any index entries that day
-  const dayPhotos = useMemo(() => {
-    const byUrl = new Map<string, PhotoRecord>();
-    for (const g of dayGoals) {
-      const url = photoForGoal(g);
-      if (url) {
-        byUrl.set(url, {
-          id: g.id,
-          goalId: g.id,
-          date: g.date,
-          title: g.title,
-          subject: g.subject,
-          url,
-          createdAt: g.createdAt,
-        });
-      }
-    }
-    for (const p of photoIndex) {
-      if (p.date === selectedDate && p.url) byUrl.set(p.url, p);
-    }
-    return [...byUrl.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  }, [dayGoals, photoIndex, selectedDate]);
 
   const handlePhotoButton = (goalId: string) => {
     setPendingPhotoGoalId(goalId);
@@ -286,6 +260,7 @@ export function App() {
         goals: prev.goals.map((g) => (g.id === goalId ? { ...g, photoUrl: entry.url } : g)),
       }));
       setPhotoIndex((prev) => [...prev, entry]);
+      setExpandedPhotoGoalId(goalId);
     } catch (err) {
       const msg = err instanceof Error ? err.message : '照片上传失败';
       setPhotoError(
@@ -479,6 +454,8 @@ export function App() {
         ) : activeTab === 'backup' ? (
           <BackupTab
             store={store}
+            photos={photoIndex}
+            onOpenPhoto={setLightboxUrl}
             onImportStore={(next) => setStore(next)}
             onClearAll={() => setStore(createEmptyStore())}
             onResetDemo={() => setStore(createSeedStore(todayKey))}
@@ -665,31 +642,52 @@ export function App() {
                               )}
                             </div>
                             {photoUrl && (
-                              <button
-                                type="button"
-                                onClick={() => setLightboxUrl(photoUrl)}
-                                title="点开看大图"
-                                style={{
-                                  padding: 0,
-                                  border: 'none',
-                                  background: 'none',
-                                  cursor: 'pointer',
-                                  marginTop: 6,
-                                }}
-                              >
-                                <img
-                                  src={photoUrl}
-                                  alt={`${goal.title}的记录照片`}
-                                  style={{
-                                    width: 72,
-                                    height: 72,
-                                    objectFit: 'cover',
-                                    borderRadius: 8,
-                                    display: 'block',
-                                    border: '1px solid var(--rule)',
-                                  }}
-                                />
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  className="ghost-btn"
+                                  style={{ height: 26, fontSize: 12, marginTop: 6 }}
+                                  onClick={() =>
+                                    setExpandedPhotoGoalId(
+                                      expandedPhotoGoalId === goal.id ? null : goal.id
+                                    )
+                                  }
+                                >
+                                  <Camera size={12} />{' '}
+                                  {expandedPhotoGoalId === goal.id ? '收起照片' : '查看照片'}
+                                </button>
+                                {expandedPhotoGoalId === goal.id && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setLightboxUrl(photoUrl)}
+                                    title="点开看大图"
+                                    style={{
+                                      padding: 0,
+                                      border: 'none',
+                                      background: 'none',
+                                      cursor: 'pointer',
+                                      marginTop: 6,
+                                    }}
+                                  >
+                                    <img
+                                      src={photoUrl}
+                                      alt={`${goal.title}的记录照片`}
+                                      loading="lazy"
+                                      onError={(e) => {
+                                        (e.currentTarget as HTMLImageElement).style.display = 'none';
+                                      }}
+                                      style={{
+                                        width: 72,
+                                        height: 72,
+                                        objectFit: 'cover',
+                                        borderRadius: 8,
+                                        display: 'block',
+                                        border: '1px solid var(--rule)',
+                                      }}
+                                    />
+                                  </button>
+                                )}
+                              </>
                             )}
                             {uploadingGoalId === goal.id && (
                               <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>
@@ -724,41 +722,6 @@ export function App() {
                 )}
               </section>
 
-              {/* Photos of the day (shared via Vercel Blob, visible on any phone) */}
-              {photoIndexReady && dayPhotos.length > 0 && (
-                <section className="col-12 panel">
-                  <div className="panel-header">
-                    <div className="panel-title-group">
-                      <h2 className="panel-title">今日照片</h2>
-                      <span className="count-chip accent tabular">{dayPhotos.length}</span>
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                    {dayPhotos.map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => setLightboxUrl(p.url)}
-                        title={`${p.title} · ${p.subject}`}
-                        style={{ padding: 0, border: 'none', background: 'none', cursor: 'pointer' }}
-                      >
-                        <img
-                          src={p.url}
-                          alt={`${p.title}的记录照片`}
-                          style={{
-                            width: 84,
-                            height: 84,
-                            objectFit: 'cover',
-                            borderRadius: 8,
-                            display: 'block',
-                            border: '1px solid var(--rule)',
-                          }}
-                        />
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              )}
             </div>
           </>
         )}
