@@ -15,7 +15,6 @@ import {
   MapPin,
   Pencil,
   Plus,
-  Trash2,
   X,
 } from 'lucide-react';
 import type { ExamSubject, PhotoRecord, PlanStore, StudyGoal } from './types';
@@ -117,6 +116,20 @@ export function App() {
   const [uploadingGoalId, setUploadingGoalId] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState('');
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const [pendingDeleteGoal, setPendingDeleteGoal] = useState<StudyGoal | null>(null);
+  const longPressTimer = useRef<number | null>(null);
+  // 长按 800ms 才弹出删除确认：平时随手点不到，误删不了
+  const cancelLongPress = () => {
+    if (longPressTimer.current !== null) {
+      window.clearTimeout(longPressTimer.current);
+      longPressTimer.current = null;
+    }
+  };
+  const startLongPress = (e: React.PointerEvent, goal: StudyGoal) => {
+    if ((e.target as HTMLElement).closest('button')) return; // 打勾/相机/照片是按钮，不触发
+    cancelLongPress();
+    longPressTimer.current = window.setTimeout(() => setPendingDeleteGoal(goal), 800);
+  };
   const [pendingPhotoGoalId, setPendingPhotoGoalId] = useState<string | null>(null);
   const [expandedPhotoGoalId, setExpandedPhotoGoalId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -636,7 +649,17 @@ export function App() {
                     {visibleGoals.map((goal) => {
                       const photoUrls = photosForGoal(goal);
                       return (
-                      <div key={goal.id} className="row-card">
+                      <div
+                        key={goal.id}
+                        className="row-card"
+                        style={{ userSelect: 'none', WebkitTouchCallout: 'none' }}
+                        onPointerDown={(e) => startLongPress(e, goal)}
+                        onPointerUp={cancelLongPress}
+                        onPointerLeave={cancelLongPress}
+                        onPointerMove={cancelLongPress}
+                        onPointerCancel={cancelLongPress}
+                        onContextMenu={(e) => e.preventDefault()}
+                      >
                         <div className="row-card-main">
                           <button
                             type="button"
@@ -768,18 +791,22 @@ export function App() {
                           >
                             <Camera size={14} />
                           </button>
-                          <button
-                            type="button"
-                            className="tiny-icon-btn danger"
-                            title="删除目标"
-                            onClick={() => handleDeleteGoal(goal.id)}
-                          >
-                            <Trash2 size={14} />
-                          </button>
                         </div>
                       </div>
                       );
                     })}
+                  </div>
+                )}
+                {visibleGoals.length > 0 && (
+                  <div
+                    style={{
+                      fontSize: 11,
+                      color: 'var(--subtle)',
+                      textAlign: 'center',
+                      marginTop: 10,
+                    }}
+                  >
+                    长按一条目标可以删除它
                   </div>
                 )}
               </section>
@@ -989,6 +1016,60 @@ export function App() {
           >
             <X size={16} />
           </button>
+        </div>
+      )}
+
+      {/* Delete goal confirm (only reachable by long-pressing a goal card) */}
+      {pendingDeleteGoal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(17, 17, 17, 0.45)',
+            zIndex: 70,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+          onClick={() => setPendingDeleteGoal(null)}
+        >
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: 14,
+              padding: 20,
+              width: '100%',
+              maxWidth: 320,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 8 }}>删除这个目标？</div>
+            <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6, marginBottom: 16 }}>
+              「{pendingDeleteGoal.title}」删掉就回不来了。它的照片还会留在照片记录里。
+            </div>
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="ghost-btn"
+                style={{ height: 36, padding: '0 16px' }}
+                onClick={() => setPendingDeleteGoal(null)}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                className="primary-btn"
+                style={{ height: 36, padding: '0 16px', background: 'var(--negative)' }}
+                onClick={() => {
+                  handleDeleteGoal(pendingDeleteGoal.id);
+                  setPendingDeleteGoal(null);
+                }}
+              >
+                删除
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
