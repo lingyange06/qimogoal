@@ -184,6 +184,36 @@ export function App() {
     };
   }, []);
 
+  // 同步今日目标到云端：提醒任务和监控 Space 靠它才知道今天的目标和截止时间。
+  // 只推当天的目标；示例数据不同步；同步失败不打扰使用。
+  const syncTimer = useRef<number | null>(null);
+  useEffect(() => {
+    if (!unlocked || store.isDemoData) return;
+    if (syncTimer.current !== null) window.clearTimeout(syncTimer.current);
+    syncTimer.current = window.setTimeout(() => {
+      const goals = store.goals
+        .filter((g) => g.date === todayKey)
+        .map((g) => ({
+          id: g.id,
+          title: g.title,
+          subject: g.subject,
+          startTime: g.startTime || '',
+          endTime: g.endTime || '',
+          completed: g.completed,
+        }));
+      fetch('/api/goals-sync', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ date: todayKey, goals, updatedAt: new Date().toISOString() }),
+      }).catch(() => {
+        // 同步失败不打扰使用：提醒任务下次打开时再同步
+      });
+    }, 1500);
+    return () => {
+      if (syncTimer.current !== null) window.clearTimeout(syncTimer.current);
+    };
+  }, [store, todayKey, unlocked]);
+
   // Derived data for selectedDate
   const dayGoals = useMemo(
     () =>
