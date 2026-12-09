@@ -5,8 +5,10 @@ import {
   Calendar,
   Camera,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Clock,
   Database,
   Lock,
@@ -642,19 +644,50 @@ export function App() {
                               )}
                             </div>
                             {photoUrl && (
-                              <>
+                              <div style={{ marginTop: 8 }}>
                                 <button
                                   type="button"
-                                  className="ghost-btn"
-                                  style={{ height: 26, fontSize: 12, marginTop: 6 }}
                                   onClick={() =>
                                     setExpandedPhotoGoalId(
                                       expandedPhotoGoalId === goal.id ? null : goal.id
                                     )
                                   }
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 8,
+                                    width: '100%',
+                                    height: 40,
+                                    padding: '0 10px',
+                                    borderRadius: 10,
+                                    border: '1px solid var(--rule)',
+                                    background: 'var(--accent-soft)',
+                                    color: 'var(--text)',
+                                    fontSize: 12,
+                                    cursor: 'pointer',
+                                  }}
                                 >
-                                  <Camera size={12} />{' '}
-                                  {expandedPhotoGoalId === goal.id ? '收起照片' : '查看照片'}
+                                  <img
+                                    src={photoUrl}
+                                    alt=""
+                                    loading="lazy"
+                                    onError={(e) => {
+                                      (e.currentTarget as HTMLImageElement).style.display = 'none';
+                                    }}
+                                    style={{
+                                      width: 24,
+                                      height: 24,
+                                      borderRadius: 6,
+                                      objectFit: 'cover',
+                                      display: 'block',
+                                    }}
+                                  />
+                                  <span style={{ flex: 1, textAlign: 'left' }}>1 张照片</span>
+                                  {expandedPhotoGoalId === goal.id ? (
+                                    <ChevronUp size={14} />
+                                  ) : (
+                                    <ChevronDown size={14} />
+                                  )}
                                 </button>
                                 {expandedPhotoGoalId === goal.id && (
                                   <button
@@ -666,7 +699,9 @@ export function App() {
                                       border: 'none',
                                       background: 'none',
                                       cursor: 'pointer',
-                                      marginTop: 6,
+                                      marginTop: 8,
+                                      width: '100%',
+                                      display: 'block',
                                     }}
                                   >
                                     <img
@@ -677,17 +712,17 @@ export function App() {
                                         (e.currentTarget as HTMLImageElement).style.display = 'none';
                                       }}
                                       style={{
-                                        width: 72,
-                                        height: 72,
+                                        width: '100%',
+                                        height: 180,
                                         objectFit: 'cover',
-                                        borderRadius: 8,
+                                        borderRadius: 10,
                                         display: 'block',
                                         border: '1px solid var(--rule)',
                                       }}
                                     />
                                   </button>
                                 )}
-                              </>
+                              </div>
                             )}
                             {uploadingGoalId === goal.id && (
                               <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>
