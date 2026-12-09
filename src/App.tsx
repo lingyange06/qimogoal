@@ -2,16 +2,20 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   BarChart2,
   BookOpen,
+  Calendar,
   Check,
   ChevronLeft,
   ChevronRight,
   Clock,
   Database,
   Lock,
+  MapPin,
+  Pencil,
   Plus,
   Trash2,
+  X,
 } from 'lucide-react';
-import type { PlanStore, StudyGoal } from './types';
+import type { ExamSubject, PlanStore, StudyGoal } from './types';
 import {
   createEmptyStore,
   createSeedStore,
@@ -97,6 +101,12 @@ export function App() {
   const [defaultRange] = useState(() => defaultTimeRange());
   const [goalStartTime, setGoalStartTime] = useState(defaultRange.start);
   const [goalEndTime, setGoalEndTime] = useState(defaultRange.end);
+
+  // Long-term goal detail modal (opened by tapping an exam strip card)
+  const [goalDetailExamId, setGoalDetailExamId] = useState<string | null>(null);
+  const [detailEditing, setDetailEditing] = useState(false);
+  const [detailDraftScore, setDetailDraftScore] = useState('');
+  const [detailDraftGoal, setDetailDraftGoal] = useState('');
 
 
   useEffect(() => {
@@ -197,6 +207,33 @@ export function App() {
       isDemoData: false,
       exams: prev.exams.map((e) => (e.id === id ? { ...e, ...patch } : e)),
     }));
+  };
+
+  const detailExam = goalDetailExamId
+    ? store.exams.find((e) => e.id === goalDetailExamId) || null
+    : null;
+  const detailDaysLeft = detailExam ? diffDaysBetween(todayKey, detailExam.examDate) : null;
+  const detailStatus =
+    detailDaysLeft === null
+      ? ''
+      : detailDaysLeft > 0
+      ? `剩 ${detailDaysLeft} 天`
+      : detailDaysLeft === 0
+      ? '今日考试'
+      : '已结束';
+  const openGoalDetail = (exam: ExamSubject) => {
+    setGoalDetailExamId(exam.id);
+    setDetailEditing(false);
+    setDetailDraftScore(exam.targetScore || '');
+    setDetailDraftGoal(exam.longTermGoal || '');
+  };
+  const saveGoalDetail = () => {
+    if (!detailExam) return;
+    handleUpdateExam(detailExam.id, {
+      targetScore: detailDraftScore.trim() || undefined,
+      longTermGoal: detailDraftGoal.trim() || undefined,
+    });
+    setDetailEditing(false);
   };
 
   const handleUnlock = (remember7Days: boolean) => {
@@ -341,7 +378,7 @@ export function App() {
         )}
 
         {activeTab === 'overview' ? (
-          <OverviewTab todayKey={todayKey} exams={store.exams} goals={store.goals} onUpdateExam={handleUpdateExam} />
+          <OverviewTab todayKey={todayKey} exams={store.exams} goals={store.goals} />
         ) : activeTab === 'backup' ? (
           <BackupTab
             store={store}
@@ -379,9 +416,9 @@ export function App() {
                   <div
                     key={exam.id}
                     className={`col-4 exam-strip-card ${isNearest ? 'nearest' : ''}`}
-                    onClick={() => setActiveTab('overview')}
+                    onClick={() => openGoalDetail(exam)}
                     style={{ cursor: 'pointer' }}
-                    title={exam.name}
+                    title="点击查看长期目标"
                   >
                     <div className="exam-strip-top">
                       <span className="exam-strip-name">{exam.shortName}</span>
@@ -545,6 +582,167 @@ export function App() {
           </>
         )}
       </main>
+
+      {/* Long-term goal detail modal (opened by tapping an exam strip card) */}
+      {detailExam && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(17, 17, 17, 0.45)',
+            zIndex: 50,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+          onClick={() => setGoalDetailExamId(null)}
+        >
+          <div
+            className="panel"
+            style={{ width: '100%', maxWidth: 480, maxHeight: '85vh', overflowY: 'auto' }}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-label={`${detailExam.name}的长期目标`}
+          >
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+              <div style={{ minWidth: 0 }}>
+                <h2 style={{ margin: 0, fontSize: 17, fontWeight: 600, lineHeight: 1.4 }}>{detailExam.name}</h2>
+                <span
+                  className={`subject-pill tabular ${
+                    detailDaysLeft !== null && detailDaysLeft <= 7 && detailDaysLeft >= 0
+                      ? 'warn'
+                      : detailDaysLeft !== null && detailDaysLeft > 0
+                      ? 'ink'
+                      : ''
+                  }`}
+                  style={{ marginTop: 6, display: 'inline-flex' }}
+                >
+                  {detailStatus}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="tiny-icon-btn"
+                onClick={() => setGoalDetailExamId(null)}
+                aria-label="关闭"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="row-meta" style={{ marginTop: 12 }}>
+              <span className="tabular" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <Calendar size={12} /> {formatChineseDate(detailExam.examDate).full} (
+                {formatChineseDate(detailExam.examDate).weekday})
+              </span>
+              {detailExam.timeRange && (
+                <span className="tabular" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <Clock size={12} /> {detailExam.timeRange}
+                </span>
+              )}
+            </div>
+            {(detailExam.location || detailExam.seatNumber) && (
+              <div className="row-meta">
+                {detailExam.location && (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <MapPin size={12} /> {detailExam.location}
+                  </span>
+                )}
+                {detailExam.seatNumber && (
+                  <span className="subject-pill tabular">座号 {detailExam.seatNumber}</span>
+                )}
+              </div>
+            )}
+
+            <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--rule)' }}>
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>长期目标</div>
+              {detailEditing ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <input
+                      className="input-field tabular"
+                      style={{ width: 120 }}
+                      placeholder="目标分数，如 85"
+                      value={detailDraftScore}
+                      onChange={(e) => setDetailDraftScore(e.target.value)}
+                      aria-label="目标分数"
+                    />
+                    <span style={{ fontSize: 12, color: 'var(--muted)' }}>分</span>
+                  </div>
+                  <input
+                    className="input-field"
+                    placeholder="长期目标，如：背完 1-8 章，刷完 100 道题"
+                    value={detailDraftGoal}
+                    onChange={(e) => setDetailDraftGoal(e.target.value)}
+                    aria-label="长期复习目标"
+                  />
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      type="button"
+                      className="primary-btn"
+                      style={{ height: 32 }}
+                      onClick={saveGoalDetail}
+                    >
+                      保存目标
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost-btn"
+                      style={{ height: 32 }}
+                      onClick={() => setDetailEditing(false)}
+                    >
+                      取消
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    {detailExam.targetScore && (
+                      <span className="subject-pill ink tabular" style={{ marginRight: 8 }}>
+                        目标 {detailExam.targetScore} 分
+                      </span>
+                    )}
+                    <span
+                      style={{
+                        fontSize: 13,
+                        color: detailExam.longTermGoal ? 'var(--text)' : 'var(--subtle)',
+                      }}
+                    >
+                      {detailExam.longTermGoal || '还没有设定长期目标'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="ghost-btn"
+                    style={{ flexShrink: 0 }}
+                    onClick={() => setDetailEditing(true)}
+                  >
+                    <Pencil size={12} /> 编辑目标
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              className="ghost-btn"
+              style={{ marginTop: 16, height: 36, width: '100%', justifyContent: 'center' }}
+              onClick={() => setGoalDetailExamId(null)}
+            >
+              关闭
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Mobile Bottom Tab Bar */}
       <nav className="mobile-bottom-nav" aria-label="移动端主导航">
