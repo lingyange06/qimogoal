@@ -72,6 +72,25 @@ function defaultTimeRange(): { start: string; end: string } {
   return { start: fmt(startMins), end: fmt(endMins) };
 }
 
+// 把当天的目标推到云端，供提醒任务和监控看板读取
+async function pushTodayGoals(store: PlanStore, todayKey: string): Promise<void> {
+  const goals = store.goals
+    .filter((g) => g.date === todayKey)
+    .map((g) => ({
+      id: g.id,
+      title: g.title,
+      subject: g.subject,
+      startTime: g.startTime || '',
+      endTime: g.endTime || '',
+      completed: g.completed,
+    }));
+  await fetch('/api/goals-sync', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ date: todayKey, goals, updatedAt: new Date().toISOString() }),
+  });
+}
+
 function formatTimeRange(goal: StudyGoal): string {
   if (goal.startTime && goal.endTime) return `${goal.startTime}–${goal.endTime}`;
   if (goal.startTime) return `${goal.startTime} 开始`;
@@ -186,33 +205,35 @@ export function App() {
 
   // 同步今日目标到云端：提醒任务和监控 Space 靠它才知道今天的目标和截止时间。
   // 只推当天的目标；示例数据不同步；同步失败不打扰使用。
+  // 两条路：改动目标后 1.5 秒推一次，外加每 3 分钟定时推一次兜底（断网漏推也能补上）。
+  const storeRef = useRef(store);
+  useEffect(() => {
+    storeRef.current = store;
+  }, [store]);
   const syncTimer = useRef<number | null>(null);
   useEffect(() => {
     if (!unlocked || store.isDemoData) return;
     if (syncTimer.current !== null) window.clearTimeout(syncTimer.current);
     syncTimer.current = window.setTimeout(() => {
-      const goals = store.goals
-        .filter((g) => g.date === todayKey)
-        .map((g) => ({
-          id: g.id,
-          title: g.title,
-          subject: g.subject,
-          startTime: g.startTime || '',
-          endTime: g.endTime || '',
-          completed: g.completed,
-        }));
-      fetch('/api/goals-sync', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ date: todayKey, goals, updatedAt: new Date().toISOString() }),
-      }).catch(() => {
-        // 同步失败不打扰使用：提醒任务下次打开时再同步
+      pushTodayGoals(store, todayKey).catch(() => {
+        // 同步失败不打扰使用：3 分钟定时同步会再试
       });
     }, 1500);
     return () => {
       if (syncTimer.current !== null) window.clearTimeout(syncTimer.current);
     };
   }, [store, todayKey, unlocked]);
+  useEffect(() => {
+    if (!unlocked) return;
+    const id = window.setInterval(() => {
+      const s = storeRef.current;
+      if (s.isDemoData) return;
+      pushTodayGoals(s, todayKeyRef.current).catch(() => {
+        // 同步失败不打扰使用，下个 3 分钟再试
+      });
+    }, 180000);
+    return () => window.clearInterval(id);
+  }, [unlocked]);
 
   // Derived data for selectedDate
   const dayGoals = useMemo(
