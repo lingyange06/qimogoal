@@ -79,6 +79,8 @@ export default async function handler(req, res) {
       access: 'public',
       contentType: 'application/json',
       addRandomSuffix: false,
+      // 索引文件每次都要覆盖旧的：不加 allowOverwrite，第二次上传就会报 "blob already exists"
+      allowOverwrite: true,
     });
   } catch (e) {
     return sendJson(res, 500, { error: '写索引失败：' + (e?.message || e) });
