@@ -341,7 +341,7 @@ export function App() {
         )}
 
         {activeTab === 'overview' ? (
-          <OverviewTab todayKey={todayKey} exams={store.exams} onUpdateExam={handleUpdateExam} />
+          <OverviewTab todayKey={todayKey} exams={store.exams} goals={store.goals} onUpdateExam={handleUpdateExam} />
         ) : activeTab === 'backup' ? (
           <BackupTab
             store={store}
