@@ -228,11 +228,22 @@ export function App() {
     }));
   };
 
-  // Photo for a goal: this phone's own record first, else the latest matching shared-index entry
-  const photoForGoal = (goal: StudyGoal): string | null => {
-    if (goal.photoUrl) return goal.photoUrl;
-    const matches = photoIndex.filter((p) => p.goalId === goal.id);
-    return matches.length > 0 ? matches[matches.length - 1].url : null;
+  // Photos for a goal: this phone's own records + the shared index, deduped by URL.
+  // The index keeps every upload, so a photo "lost" from the card by an old single-photo
+  // save comes back here automatically.
+  const photosForGoal = (goal: StudyGoal): string[] => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    const add = (u?: string | null) => {
+      if (u && !seen.has(u)) {
+        seen.add(u);
+        out.push(u);
+      }
+    };
+    (goal.photoUrls || []).forEach(add);
+    add(goal.photoUrl); // legacy single-photo field
+    photoIndex.filter((p) => p.goalId === goal.id).forEach((p) => add(p.url));
+    return out;
   };
 
   const handlePhotoButton = (goalId: string) => {
@@ -257,9 +268,13 @@ export function App() {
         title: goal.title,
         subject: goal.subject,
       });
+      const existing = photosForGoal(goal);
+      if (!existing.includes(entry.url)) existing.push(entry.url);
       setStore((prev) => ({
         ...prev,
-        goals: prev.goals.map((g) => (g.id === goalId ? { ...g, photoUrl: entry.url } : g)),
+        goals: prev.goals.map((g) =>
+          g.id === goalId ? { ...g, photoUrls: existing, photoUrl: undefined } : g
+        ),
       }));
       setPhotoIndex((prev) => [...prev, entry]);
       setExpandedPhotoGoalId(goalId);
@@ -619,7 +634,7 @@ export function App() {
                 ) : (
                   <div className="row-list">
                     {visibleGoals.map((goal) => {
-                      const photoUrl = photoForGoal(goal);
+                      const photoUrls = photosForGoal(goal);
                       return (
                       <div key={goal.id} className="row-card">
                         <div className="row-card-main">
@@ -643,7 +658,7 @@ export function App() {
                                 </span>
                               )}
                             </div>
-                            {photoUrl && (
+                            {photoUrls.length > 0 && (
                               <div style={{ marginTop: 8 }}>
                                 <button
                                   type="button"
@@ -668,7 +683,7 @@ export function App() {
                                   }}
                                 >
                                   <img
-                                    src={photoUrl}
+                                    src={photoUrls[0]}
                                     alt=""
                                     loading="lazy"
                                     onError={(e) => {
@@ -682,7 +697,9 @@ export function App() {
                                       display: 'block',
                                     }}
                                   />
-                                  <span style={{ flex: 1, textAlign: 'left' }}>1 张照片</span>
+                                  <span style={{ flex: 1, textAlign: 'left' }}>
+                                    {photoUrls.length} 张照片
+                                  </span>
                                   {expandedPhotoGoalId === goal.id ? (
                                     <ChevronUp size={14} />
                                   ) : (
@@ -690,37 +707,47 @@ export function App() {
                                   )}
                                 </button>
                                 {expandedPhotoGoalId === goal.id && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setLightboxUrl(photoUrl)}
-                                    title="点开看大图"
+                                  <div
                                     style={{
-                                      padding: 0,
-                                      border: 'none',
-                                      background: 'none',
-                                      cursor: 'pointer',
+                                      display: 'grid',
+                                      gridTemplateColumns: 'repeat(3, 1fr)',
+                                      gap: 8,
                                       marginTop: 8,
-                                      width: '100%',
-                                      display: 'block',
                                     }}
                                   >
-                                    <img
-                                      src={photoUrl}
-                                      alt={`${goal.title}的记录照片`}
-                                      loading="lazy"
-                                      onError={(e) => {
-                                        (e.currentTarget as HTMLImageElement).style.display = 'none';
-                                      }}
-                                      style={{
-                                        width: '100%',
-                                        height: 180,
-                                        objectFit: 'cover',
-                                        borderRadius: 10,
-                                        display: 'block',
-                                        border: '1px solid var(--rule)',
-                                      }}
-                                    />
-                                  </button>
+                                    {photoUrls.map((url, i) => (
+                                      <button
+                                        key={url}
+                                        type="button"
+                                        onClick={() => setLightboxUrl(url)}
+                                        title="点开看大图"
+                                        style={{
+                                          padding: 0,
+                                          border: 'none',
+                                          background: 'none',
+                                          cursor: 'pointer',
+                                        }}
+                                      >
+                                        <img
+                                          src={url}
+                                          alt={`${goal.title}的记录照片 ${i + 1}`}
+                                          loading="lazy"
+                                          onError={(e) => {
+                                            (e.currentTarget as HTMLImageElement).style.display =
+                                              'none';
+                                          }}
+                                          style={{
+                                            width: '100%',
+                                            aspectRatio: '1',
+                                            objectFit: 'cover',
+                                            borderRadius: 8,
+                                            display: 'block',
+                                            border: '1px solid var(--rule)',
+                                          }}
+                                        />
+                                      </button>
+                                    ))}
+                                  </div>
                                 )}
                               </div>
                             )}
@@ -735,7 +762,7 @@ export function App() {
                           <button
                             type="button"
                             className="tiny-icon-btn"
-                            title={photoUrl ? '更换照片' : '上传照片'}
+                            title={photoUrls.length > 0 ? '再传一张照片' : '上传照片'}
                             onClick={() => handlePhotoButton(goal.id)}
                             disabled={uploadingGoalId === goal.id}
                           >

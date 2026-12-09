@@ -20,7 +20,8 @@ export interface StudyGoal {
   completed: boolean;
   startTime?: string; // HH:MM
   endTime?: string; // HH:MM
-  photoUrl?: string; // 任务记录照片（Vercel Blob 公开链接）
+  photoUrl?: string; // 旧版单张照片（Vercel Blob 公开链接），已迁移到 photoUrls
+  photoUrls?: string[]; // 一个目标可以传多张任务记录照片
   createdAt: string;
 }
 
