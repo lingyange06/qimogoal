@@ -48,7 +48,7 @@ export interface DailyReflection {
   updatedAt: string;
 }
 
-export interface QimoGoalStore {
+export interface PlanStore {
   version: number;
   isDemoData?: boolean;
   exams: ExamSubject[];

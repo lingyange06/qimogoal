@@ -1,6 +1,7 @@
-import type { ExamSubject, QimoGoalStore } from './types';
+import type { ExamSubject, PlanStore } from './types';
 
-const STORAGE_KEY = 'qimogoal_store_v2';
+const STORAGE_KEY = 'plan_store_v2';
+const LEGACY_STORAGE_KEY = 'qimogoal_store_v2'; // 旧版数据迁移用，读到后会自动转存到新 key
 
 export const FIXED_EXAMS: ExamSubject[] = [
   {
@@ -71,7 +72,7 @@ export function formatChineseDate(dateKey: string): {
   };
 }
 
-export function createSeedStore(todayKey: string): QimoGoalStore {
+export function createSeedStore(todayKey: string): PlanStore {
   const yesterdayKey = shiftDateKey(todayKey, -1);
 
   return {
@@ -148,7 +149,7 @@ export function createSeedStore(todayKey: string): QimoGoalStore {
   };
 }
 
-export function createEmptyStore(): QimoGoalStore {
+export function createEmptyStore(): PlanStore {
   return {
     version: 2,
     isDemoData: false,
@@ -160,19 +161,21 @@ export function createEmptyStore(): QimoGoalStore {
   };
 }
 
-export function loadStore(todayKey: string): QimoGoalStore {
+export function loadStore(todayKey: string): PlanStore {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
+    const legacyRaw = raw ? null : localStorage.getItem(LEGACY_STORAGE_KEY);
+    const data = raw ?? legacyRaw;
+    if (!data) {
       const seed = createSeedStore(todayKey);
       saveStore(seed);
       return seed;
     }
-    const parsed = JSON.parse(raw) as QimoGoalStore;
+    const parsed = JSON.parse(data) as PlanStore;
     if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.goals)) {
       return createSeedStore(todayKey);
     }
-    return {
+    const normalized: PlanStore = {
       version: 2,
       isDemoData: Boolean(parsed.isDemoData),
       exams: Array.isArray(parsed.exams) && parsed.exams.length > 0 ? parsed.exams : FIXED_EXAMS,
@@ -181,12 +184,18 @@ export function loadStore(todayKey: string): QimoGoalStore {
       unfinished: Array.isArray(parsed.unfinished) ? parsed.unfinished : [],
       reflections: parsed.reflections && typeof parsed.reflections === 'object' ? parsed.reflections : {},
     };
+    if (legacyRaw) {
+      // 旧 key 下的数据迁移到新 key，之后不再读旧 key
+      saveStore(normalized);
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+    }
+    return normalized;
   } catch {
     return createSeedStore(todayKey);
   }
 }
 
-export function saveStore(store: QimoGoalStore): void {
+export function saveStore(store: PlanStore): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
   } catch {

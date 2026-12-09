@@ -14,7 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type {
-  QimoGoalStore,
+  PlanStore,
   StudyGoal,
   StudyLogEntry,
   UnfinishedItem,
@@ -36,8 +36,8 @@ import { LockScreen } from './components/LockScreen';
 
 type ActiveTab = 'daily' | 'overview' | 'backup';
 
-const SESSION_AUTH_KEY = 'qimogoal_auth_session_v1';
-const REMEMBER_AUTH_KEY = 'qimogoal_auth_remember_v1';
+const SESSION_AUTH_KEY = 'plan_auth_session_v1';
+const REMEMBER_AUTH_KEY = 'plan_auth_remember_v1';
 
 function checkInitialUnlocked(): boolean {
   try {
@@ -74,7 +74,7 @@ export function App() {
   const todayKey = useMemo(() => formatDateKey(new Date()), []);
   const [selectedDate, setSelectedDate] = useState<string>(todayKey);
   const [activeTab, setActiveTab] = useState<ActiveTab>('daily');
-  const [store, setStore] = useState<QimoGoalStore>(() => loadStore(todayKey));
+  const [store, setStore] = useState<PlanStore>(() => loadStore(todayKey));
 
   const subjectPills = useMemo(
     () => (store.exams.length > 0 ? store.exams : FIXED_EXAMS).map((e) => e.shortName),
@@ -369,7 +369,7 @@ export function App() {
         <div className="top-bar-inner">
           <div className="brand">
             <svg width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-              <rect width="32" height="32" rx="8" fill="#1b6e66" />
+              <rect width="32" height="32" rx="8" fill="#111111" />
               <path
                 d="M9.5 10.5H22.5M9.5 16H18.5M9.5 21.5H15.5"
                 stroke="#ffffff"
@@ -378,7 +378,7 @@ export function App() {
               />
               <circle cx="21.5" cy="21" r="2.5" fill="#ffffff" />
             </svg>
-            <span className="brand-name">QimoGoal</span>
+            <span className="brand-name">Plan</span>
             <span className="brand-tag">三科期末冲刺</span>
           </div>
 
@@ -526,7 +526,7 @@ export function App() {
                       <span className="exam-strip-name">{exam.shortName}</span>
                       <span
                         className={`subject-pill tabular ${
-                          isNearest ? 'teal' : exam.daysLeft <= 7 && exam.daysLeft >= 0 ? 'warn' : ''
+                          isNearest ? 'ink' : exam.daysLeft <= 7 && exam.daysLeft >= 0 ? 'warn' : ''
                         }`}
                       >
                         {statusLabel}
@@ -670,7 +670,7 @@ export function App() {
                               {goal.title}
                             </div>
                             <div className="row-meta">
-                              <span className="subject-pill teal">{goal.subject}</span>
+                              <span className="subject-pill ink">{goal.subject}</span>
                               {goal.estimatedMinutes && (
                                 <span className="tabular" style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                                   <Clock size={11} /> 预计 {goal.estimatedMinutes} 分钟

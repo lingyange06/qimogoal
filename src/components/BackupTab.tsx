@@ -1,11 +1,11 @@
 import React, { useRef, useState } from 'react';
 import { Download, Upload, RotateCcw } from 'lucide-react';
-import type { QimoGoalStore } from '../types';
+import type { PlanStore } from '../types';
 import { formatDateKey } from '../storage';
 
 interface BackupTabProps {
-  store: QimoGoalStore;
-  onImportStore: (next: QimoGoalStore) => void;
+  store: PlanStore;
+  onImportStore: (next: PlanStore) => void;
   onClearAll: () => void;
   onResetDemo: () => void;
 }
@@ -25,7 +25,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `qimogoal-backup-${formatDateKey(new Date())}.json`;
+    a.download = `plan-backup-${formatDateKey(new Date())}.json`;
     a.click();
     URL.revokeObjectURL(url);
     setMessage({ type: 'ok', text: '已导出当前全部备考数据为 JSON 文件。' });
@@ -37,14 +37,14 @@ export const BackupTab: React.FC<BackupTabProps> = ({
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(String(reader.result)) as QimoGoalStore;
+        const parsed = JSON.parse(String(reader.result)) as PlanStore;
         if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.goals)) {
           throw new Error('Invalid format');
         }
         onImportStore({ ...parsed, isDemoData: false });
         setMessage({ type: 'ok', text: '数据导入成功，已恢复你的备考记录。' });
       } catch {
-        setMessage({ type: 'err', text: '导入失败：文件格式不是有效的 QimoGoal 备份 JSON。' });
+        setMessage({ type: 'err', text: '导入失败：文件格式不是有效的 Plan 备份 JSON。' });
       }
     };
     reader.readAsText(file);
@@ -149,7 +149,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({
           <p>后续上线只需三步即可完成，无需购买云服务器。</p>
         </div>
         <div className="settings-panel" style={{ fontSize: 13, lineHeight: 1.75, color: 'var(--text)' }}>
-          <div>1. 将本地 <code>E:\MYproject\qimogoal</code> 代码推送到 GitHub 仓库。</div>
+          <div>1. 将本地 <code>E:\MYproject\plan</code> 代码推送到 GitHub 仓库。</div>
           <div>2. 在 Vercel 导入该 GitHub 仓库（框架自动识别为 Vite，直接 Deploy）。</div>
           <div>
             3. 在 Vercel 项目 Settings → Domains 绑定你的阿里云域名，并在阿里云 DNS 解析控制台按提示添加 CNAME 或 A 记录即可。

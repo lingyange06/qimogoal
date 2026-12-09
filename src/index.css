@@ -9,12 +9,12 @@
   --text: #1f201d;
   --muted: #636361;
   --subtle: #8c8c88;
-  --accent: #1b6e66;
-  --accent-soft: #eef6f5;
-  --accent-ink: #134e48;
-  --positive: #2e7d32;
-  --pill-positive-bg: #e6f4ea;
-  --pill-positive-ink: #135324;
+  --accent: #111111;
+  --accent-soft: #f1f1f1;
+  --accent-ink: #111111;
+  --positive: #111111;
+  --pill-positive-bg: #f1f1f1;
+  --pill-positive-ink: #111111;
   --negative: #b42318;
   --pill-negative-bg: #fdecea;
   --pill-negative-ink: #7a1d14;
@@ -191,7 +191,7 @@ button {
 }
 
 .today-btn:hover {
-  background: #e2efed;
+  background: #e9e9e9;
 }
 
 /* Main Container */
@@ -550,9 +550,9 @@ button {
   font-weight: 500;
 }
 
-.subject-pill.teal {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+.subject-pill.ink {
+  background: #111111;
+  color: #ffffff;
 }
 
 .subject-pill.warn {
@@ -969,7 +969,7 @@ button {
 
 .exam-strip-card.nearest {
   background: var(--accent-soft);
-  border-color: #c5e1dd;
+  border-color: #111111;
 }
 
 .exam-strip-top {

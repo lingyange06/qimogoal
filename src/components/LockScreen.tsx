@@ -54,7 +54,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
       <div className="lock-card">
         <div className="lock-brand">
           <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-            <rect width="32" height="32" rx="8" fill="#1b6e66" />
+            <rect width="32" height="32" rx="8" fill="#111111" />
             <path
               d="M9.5 10.5H22.5M9.5 16H18.5M9.5 21.5H15.5"
               stroke="#ffffff"
@@ -64,7 +64,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
             <circle cx="21.5" cy="21" r="2.5" fill="#ffffff" />
           </svg>
           <div>
-            <div className="brand-name">QimoGoal</div>
+            <div className="brand-name">Plan</div>
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>期末备考手账</div>
           </div>
         </div>

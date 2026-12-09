@@ -118,7 +118,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                         height: `${heightPct}%`,
                         minHeight: d.hours > 0 ? 4 : 2,
                         borderRadius: '5px 5px 0 0',
-                        background: d.hours > 0 ? (isToday ? 'var(--accent)' : '#79aba5') : 'var(--rule)',
+                        background: d.hours > 0 ? (isToday ? 'var(--accent)' : '#cfcfcf') : 'var(--rule)',
                         transition: 'height 0.2s ease',
                       }}
                     />
@@ -199,7 +199,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
               const dateInfo = formatChineseDate(exam.examDate);
               const statusText =
                 daysLeft > 0 ? `剩 ${daysLeft} 天` : daysLeft === 0 ? '今日考试' : `已结束 ${Math.abs(daysLeft)} 天`;
-              const pillClass = daysLeft <= 7 && daysLeft >= 0 ? 'warn' : daysLeft > 0 ? 'teal' : '';
+              const pillClass = daysLeft <= 7 && daysLeft >= 0 ? 'warn' : daysLeft > 0 ? 'ink' : '';
 
               return (
                 <div key={exam.id} className="row-card" style={{ flexDirection: 'column', gap: 8 }}>
