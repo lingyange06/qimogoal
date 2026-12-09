@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart2,
   BookOpen,
   Calendar,
+  Camera,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -15,7 +16,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { ExamSubject, PlanStore, StudyGoal } from './types';
+import type { ExamSubject, PhotoRecord, PlanStore, StudyGoal } from './types';
 import {
   createEmptyStore,
   createSeedStore,
@@ -27,6 +28,7 @@ import {
   saveStore,
   shiftDateKey,
 } from './storage';
+import { fetchPhotoIndex, uploadPhoto } from './lib/photos';
 import { OverviewTab } from './components/OverviewTab';
 import { BackupTab } from './components/BackupTab';
 import { LockScreen } from './components/LockScreen';
@@ -108,10 +110,36 @@ export function App() {
   const [detailDraftScore, setDetailDraftScore] = useState('');
   const [detailDraftGoal, setDetailDraftGoal] = useState('');
 
+  // Task photos (Vercel Blob): local goal.photoUrl + shared index from /api/photos
+  const [photoIndex, setPhotoIndex] = useState<PhotoRecord[]>([]);
+  const [photoIndexReady, setPhotoIndexReady] = useState(false);
+  const [uploadingGoalId, setUploadingGoalId] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState('');
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const [pendingPhotoGoalId, setPendingPhotoGoalId] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
 
   useEffect(() => {
     saveStore(store);
   }, [store]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchPhotoIndex()
+      .then(({ photos }) => {
+        if (!cancelled) {
+          setPhotoIndex(photos);
+          setPhotoIndexReady(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setPhotoIndexReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Derived data for selectedDate
   const dayGoals = useMemo(
@@ -199,6 +227,75 @@ export function App() {
       ...prev,
       goals: prev.goals.filter((g) => g.id !== id),
     }));
+  };
+
+  // Photo for a goal: this phone's own record first, else the shared index
+  const photoForGoal = (goal: StudyGoal): string | null => {
+    if (goal.photoUrl) return goal.photoUrl;
+    const found = photoIndex.find((p) => p.goalId === goal.id);
+    return found ? found.url : null;
+  };
+
+  // Photos for the selected date: today's goals (local or index) + any index entries that day
+  const dayPhotos = useMemo(() => {
+    const byUrl = new Map<string, PhotoRecord>();
+    for (const g of dayGoals) {
+      const url = photoForGoal(g);
+      if (url) {
+        byUrl.set(url, {
+          id: g.id,
+          goalId: g.id,
+          date: g.date,
+          title: g.title,
+          subject: g.subject,
+          url,
+          createdAt: g.createdAt,
+        });
+      }
+    }
+    for (const p of photoIndex) {
+      if (p.date === selectedDate && p.url) byUrl.set(p.url, p);
+    }
+    return [...byUrl.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }, [dayGoals, photoIndex, selectedDate]);
+
+  const handlePhotoButton = (goalId: string) => {
+    setPendingPhotoGoalId(goalId);
+    setPhotoError('');
+    fileInputRef.current?.click();
+  };
+
+  const handlePhotoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    const goalId = pendingPhotoGoalId;
+    if (!file || !goalId) return;
+    const goal = store.goals.find((g) => g.id === goalId);
+    if (!goal) return;
+    setUploadingGoalId(goalId);
+    setPhotoError('');
+    try {
+      const entry = await uploadPhoto(file, {
+        goalId: goal.id,
+        date: goal.date,
+        title: goal.title,
+        subject: goal.subject,
+      });
+      setStore((prev) => ({
+        ...prev,
+        goals: prev.goals.map((g) => (g.id === goalId ? { ...g, photoUrl: entry.url } : g)),
+      }));
+      setPhotoIndex((prev) => [...prev, entry]);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '照片上传失败';
+      setPhotoError(
+        msg.includes('Failed to fetch')
+          ? '上传接口没通：请确认网站已部署到 Vercel，且 Blob store 已建好并重新部署过'
+          : msg
+      );
+    } finally {
+      setUploadingGoalId(null);
+    }
   };
 
   const handleUpdateExam = (id: string, patch: { targetScore?: string; longTermGoal?: string }) => {
@@ -466,6 +563,10 @@ export function App() {
                   <div className="progress-fill" style={{ width: `${goalProgressPct}%` }} />
                 </div>
 
+                {photoError && (
+                  <div style={{ fontSize: 12, color: '#b3261e', marginBottom: 10 }}>{photoError}</div>
+                )}
+
                 <form className="composer-box" onSubmit={handleAddGoal}>
                   <div className="composer-row">
                     <input
@@ -538,7 +639,9 @@ export function App() {
                   </div>
                 ) : (
                   <div className="row-list">
-                    {visibleGoals.map((goal) => (
+                    {visibleGoals.map((goal) => {
+                      const photoUrl = photoForGoal(goal);
+                      return (
                       <div key={goal.id} className="row-card">
                         <div className="row-card-main">
                           <button
@@ -561,9 +664,50 @@ export function App() {
                                 </span>
                               )}
                             </div>
+                            {photoUrl && (
+                              <button
+                                type="button"
+                                onClick={() => setLightboxUrl(photoUrl)}
+                                title="点开看大图"
+                                style={{
+                                  padding: 0,
+                                  border: 'none',
+                                  background: 'none',
+                                  cursor: 'pointer',
+                                  marginTop: 6,
+                                }}
+                              >
+                                <img
+                                  src={photoUrl}
+                                  alt={`${goal.title}的记录照片`}
+                                  style={{
+                                    width: 72,
+                                    height: 72,
+                                    objectFit: 'cover',
+                                    borderRadius: 8,
+                                    display: 'block',
+                                    border: '1px solid var(--rule)',
+                                  }}
+                                />
+                              </button>
+                            )}
+                            {uploadingGoalId === goal.id && (
+                              <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>
+                                正在上传照片…
+                              </div>
+                            )}
                           </div>
                         </div>
                         <div className="row-actions">
+                          <button
+                            type="button"
+                            className="tiny-icon-btn"
+                            title={photoUrl ? '更换照片' : '上传照片'}
+                            onClick={() => handlePhotoButton(goal.id)}
+                            disabled={uploadingGoalId === goal.id}
+                          >
+                            <Camera size={14} />
+                          </button>
                           <button
                             type="button"
                             className="tiny-icon-btn danger"
@@ -574,10 +718,47 @@ export function App() {
                           </button>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </section>
+
+              {/* Photos of the day (shared via Vercel Blob, visible on any phone) */}
+              {photoIndexReady && dayPhotos.length > 0 && (
+                <section className="col-12 panel">
+                  <div className="panel-header">
+                    <div className="panel-title-group">
+                      <h2 className="panel-title">今日照片</h2>
+                      <span className="count-chip accent tabular">{dayPhotos.length}</span>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    {dayPhotos.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setLightboxUrl(p.url)}
+                        title={`${p.title} · ${p.subject}`}
+                        style={{ padding: 0, border: 'none', background: 'none', cursor: 'pointer' }}
+                      >
+                        <img
+                          src={p.url}
+                          alt={`${p.title}的记录照片`}
+                          style={{
+                            width: 84,
+                            height: 84,
+                            objectFit: 'cover',
+                            borderRadius: 8,
+                            display: 'block',
+                            border: '1px solid var(--rule)',
+                          }}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
             </div>
           </>
         )}
@@ -741,6 +922,48 @@ export function App() {
               关闭
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Photo upload input (hidden; camera button triggers it) */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        style={{ display: 'none' }}
+        onChange={handlePhotoFile}
+        aria-hidden="true"
+      />
+
+      {/* Photo lightbox */}
+      {lightboxUrl && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(17, 17, 17, 0.85)',
+            zIndex: 60,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+          onClick={() => setLightboxUrl(null)}
+        >
+          <img
+            src={lightboxUrl}
+            alt="记录照片大图"
+            style={{ maxWidth: '100%', maxHeight: '88vh', objectFit: 'contain', borderRadius: 8 }}
+          />
+          <button
+            type="button"
+            className="tiny-icon-btn"
+            style={{ position: 'absolute', top: 16, right: 16, background: '#ffffff' }}
+            onClick={() => setLightboxUrl(null)}
+            aria-label="关闭大图"
+          >
+            <X size={16} />
+          </button>
         </div>
       )}
 

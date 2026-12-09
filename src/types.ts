@@ -20,6 +20,18 @@ export interface StudyGoal {
   completed: boolean;
   startTime?: string; // HH:MM
   endTime?: string; // HH:MM
+  photoUrl?: string; // 任务记录照片（Vercel Blob 公开链接）
+  createdAt: string;
+}
+
+// 共享照片索引里的一条记录：存在 Vercel Blob 的 photos-index.json，任何手机都能读到
+export interface PhotoRecord {
+  id: string;
+  goalId: string | null;
+  date: string | null; // YYYY-MM-DD
+  title: string;
+  subject: string;
+  url: string;
   createdAt: string;
 }
 

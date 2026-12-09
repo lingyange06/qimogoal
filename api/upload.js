@@ -1,0 +1,77 @@
+import { put, list } from '@vercel/blob';
+
+// 上传一张任务记录照片：浏览器先在本地压缩好再发过来。
+// 依赖 Vercel 后台的环境变量 BLOB_READ_WRITE_TOKEN（建 Blob store 并关联本项目后自动生成）。
+
+const INDEX_PATH = 'photos-index.json';
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 压缩后的图一般 < 500KB，5MB 只是安全上限
+
+function sendJson(res, status, body) {
+  res.status(status).setHeader('content-type', 'application/json');
+  res.end(JSON.stringify(body));
+}
+
+// 读共享照片索引（所有手机都通过 /api/photos 读它）
+async function readIndex() {
+  const { blobs } = await list({ prefix: INDEX_PATH });
+  const found = blobs.find((b) => b.pathname === INDEX_PATH);
+  if (!found) return [];
+  const r = await fetch(`${found.url}?v=${Date.now()}`);
+  if (!r.ok) return [];
+  const data = await r.json();
+  return Array.isArray(data.photos) ? data.photos : [];
+}
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') {
+    return sendJson(res, 405, { error: '只支持 POST' });
+  }
+  if (!process.env.BLOB_READ_WRITE_TOKEN) {
+    return sendJson(res, 500, {
+      error: 'BLOB_READ_WRITE_TOKEN 未配置：请先在 Vercel 后台建一个 Blob store 并关联本项目，再重新部署一次',
+    });
+  }
+
+  const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
+  const { image, goalId, date, title, subject } = body;
+  if (typeof image !== 'string' || !image.startsWith('data:image/')) {
+    return sendJson(res, 400, { error: '没有收到图片' });
+  }
+  const match = image.match(/^data:image\/(jpeg|png|webp);base64,(.+)$/);
+  if (!match) {
+    return sendJson(res, 400, { error: '图片格式不支持' });
+  }
+  const buffer = Buffer.from(match[2], 'base64');
+  if (buffer.length > MAX_IMAGE_BYTES) {
+    return sendJson(res, 413, { error: '图片太大了' });
+  }
+
+  const ext = match[1] === 'png' ? 'png' : match[1] === 'webp' ? 'webp' : 'jpg';
+  const key = `${date || 'nodate'}-${String(goalId || 'nogoal')}-${Date.now()}.${ext}`;
+  const blob = await put(`photos/${key}`, buffer, {
+    access: 'public',
+    contentType: `image/${match[1] === 'jpg' ? 'jpeg' : match[1]}`,
+    addRandomSuffix: false,
+  });
+
+  const entry = {
+    id: `photo-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    goalId: goalId || null,
+    date: date || null,
+    title: title || '',
+    subject: subject || '',
+    url: blob.url,
+    createdAt: new Date().toISOString(),
+  };
+
+  // 追加到共享索引：单人使用，直接读改写
+  const photos = await readIndex();
+  photos.push(entry);
+  await put(INDEX_PATH, JSON.stringify({ photos }), {
+    access: 'public',
+    contentType: 'application/json',
+    addRandomSuffix: false,
+  });
+
+  return sendJson(res, 200, { url: blob.url, entry });
+}
