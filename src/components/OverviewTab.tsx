@@ -165,7 +165,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ todayKey, exams, goals
             <div style={{ display: 'flex', flexDirection: 'column', gap: 5, flexShrink: 0 }}>
               {/* Weekday header */}
               <div style={{ display: 'flex', gap: 5 }}>
-                {['周一', '周二', '周三', '周四', '周五', '周六', '周日'].map((label) => (
+                {['一', '二', '三', '四', '五', '六', '日'].map((label) => (
                   <div
                     key={label}
                     style={{
