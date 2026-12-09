@@ -83,31 +83,22 @@ export default async function handler(req, res) {
 
   // 追加到共享索引：读改写；按 URL 去重防重复提交，索引只保留最近 1000 条防无限变大
   // （被截掉的老记录只是不在列表里显示，照片文件本身还留在 Blob 里）
-  // 写完重读校验：两边同时上传时，后写者可能覆盖先写者，校验不到就重试，最多 3 次
-  let indexed = false;
-  let lastError = null;
-  for (let attempt = 0; attempt < 3 && !indexed; attempt++) {
-    try {
-      const photos = await readIndex();
-      if (!photos.some((p) => p.url === entry.url)) photos.push(entry);
-      const capped = photos.slice(-1000);
-      await put(INDEX_PATH, JSON.stringify({ photos: capped }), {
-        access: 'public',
-        contentType: 'application/json',
-        addRandomSuffix: false,
-        // 索引文件每次都要覆盖旧的：不加 allowOverwrite，第二次上传就会报 "blob already exists"
-        allowOverwrite: true,
-      });
-      const check = await readIndex();
-      indexed = check.some((p) => p.url === entry.url);
-    } catch (e) {
-      lastError = e;
-    }
-  }
-  if (!indexed) {
-    return sendJson(res, 500, {
-      error: '写索引失败，请重试' + (lastError?.message ? `（${lastError.message}）` : ''),
+  // 注意：这里不能写完再重读校验——Blob 的读有延迟，刚写完立刻读到的还是旧索引，
+  // 校验一定失败，会把每次上传都变成 500。put 成功即认为写成功；并发冲突靠客户端
+  // 全局上传锁（同一时间只传一张）来防。
+  try {
+    const photos = await readIndex();
+    if (!photos.some((p) => p.url === entry.url)) photos.push(entry);
+    const capped = photos.slice(-1000);
+    await put(INDEX_PATH, JSON.stringify({ photos: capped }), {
+      access: 'public',
+      contentType: 'application/json',
+      addRandomSuffix: false,
+      // 索引文件每次都要覆盖旧的：不加 allowOverwrite，第二次上传就会报 "blob already exists"
+      allowOverwrite: true,
     });
+  } catch (e) {
+    return sendJson(res, 500, { error: '写索引失败：' + (e?.message || e) });
   }
 
   return sendJson(res, 200, { url: blob.url, entry });
