@@ -160,3 +160,22 @@ export function saveStore(store: PlanStore): void {
     // Ignore storage quota errors gracefully
   }
 }
+
+// 锁屏密码 hash（每台设备自己设；没有存过时走内置密码，见 LockScreen）
+const PASSCODE_HASH_KEY = 'plan_passcode_hash_v1';
+
+export function getStoredPasscodeHash(): string | null {
+  try {
+    return localStorage.getItem(PASSCODE_HASH_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredPasscodeHash(hash: string): void {
+  try {
+    localStorage.setItem(PASSCODE_HASH_KEY, hash);
+  } catch {
+    // Ignore storage errors
+  }
+}

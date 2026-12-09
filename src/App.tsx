@@ -25,14 +25,16 @@ import {
   FIXED_EXAMS,
   formatChineseDate,
   formatDateKey,
+  getStoredPasscodeHash,
   loadStore,
   saveStore,
+  setStoredPasscodeHash,
   shiftDateKey,
 } from './storage';
 import { fetchPhotoIndex, uploadPhoto } from './lib/photos';
 import { OverviewTab } from './components/OverviewTab';
 import { BackupTab } from './components/BackupTab';
-import { LockScreen } from './components/LockScreen';
+import { BUILTIN_PASSCODE_SHA256, LockScreen } from './components/LockScreen';
 
 type ActiveTab = 'daily' | 'overview' | 'backup';
 
@@ -62,7 +64,8 @@ function uid(prefix: string): string {
 
 function defaultTimeRange(): { start: string; end: string } {
   const now = new Date();
-  const startMins = Math.ceil((now.getHours() * 60 + now.getMinutes()) / 30) * 30;
+  // 封顶到 22:30 开始：再晚下一个半点就跨到第二天 00:00 了
+  const startMins = Math.min(Math.ceil((now.getHours() * 60 + now.getMinutes()) / 30) * 30, 1350);
   const endMins = startMins + 60;
   const fmt = (m: number) =>
     `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -87,8 +90,31 @@ function getTimeGreeting(): string {
 
 export function App() {
   const [unlocked, setUnlocked] = useState<boolean>(() => checkInitialUnlocked());
-  const todayKey = useMemo(() => formatDateKey(new Date()), []);
+  const [passcodeHash, setPasscodeHash] = useState<string | null>(() => getStoredPasscodeHash());
+  const [todayKey, setTodayKey] = useState<string>(() => formatDateKey(new Date()));
+  const todayKeyRef = useRef(todayKey);
   const [selectedDate, setSelectedDate] = useState<string>(todayKey);
+
+  // PWA 常驻后台过夜再打开：回到前台时重算"今天"，不然新建目标会记到昨天的日期
+  useEffect(() => {
+    const refreshToday = () => {
+      const key = formatDateKey(new Date());
+      if (todayKeyRef.current === key) return;
+      const prev = todayKeyRef.current;
+      todayKeyRef.current = key;
+      setTodayKey(key);
+      setSelectedDate((sel) => (sel === prev ? key : sel));
+    };
+    const onVisible = () => {
+      if (!document.hidden) refreshToday();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', refreshToday);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', refreshToday);
+    };
+  }, []);
   const [activeTab, setActiveTab] = useState<ActiveTab>('daily');
   const [store, setStore] = useState<PlanStore>(() => loadStore(todayKey));
 
@@ -104,6 +130,7 @@ export function App() {
   const [defaultRange] = useState(() => defaultTimeRange());
   const [goalStartTime, setGoalStartTime] = useState(defaultRange.start);
   const [goalEndTime, setGoalEndTime] = useState(defaultRange.end);
+  const [goalFormError, setGoalFormError] = useState('');
 
   // Long-term goal detail modal (opened by tapping an exam strip card)
   const [goalDetailExamId, setGoalDetailExamId] = useState<string | null>(null);
@@ -113,6 +140,7 @@ export function App() {
 
   // Task photos (Vercel Blob): local goal.photoUrl + shared index from /api/photos
   const [photoIndex, setPhotoIndex] = useState<PhotoRecord[]>([]);
+  const [photoIndexError, setPhotoIndexError] = useState<string | null>(null);
   const [uploadingGoalId, setUploadingGoalId] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState('');
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
@@ -142,8 +170,11 @@ export function App() {
   useEffect(() => {
     let cancelled = false;
     fetchPhotoIndex()
-      .then(({ photos }) => {
-        if (!cancelled) setPhotoIndex(photos);
+      .then(({ photos, error }) => {
+        if (!cancelled) {
+          setPhotoIndex(photos);
+          setPhotoIndexError(error || null);
+        }
       })
       .catch(() => {
         // 索引读不到（比如本地开发没有 /api）就当作没有照片，不阻塞页面
@@ -202,13 +233,18 @@ export function App() {
       }
       return `${greet}，距离「${nearestExam.shortName}」还有 ${nearestExam.daysLeft} 天。`;
     }
-    return `${greet}，三门期末科目已就绪，保持每日节奏。`;
+    return `${greet}，三门考试都结束了，好好休息一下。`;
   }, [isToday, dateInfo.short, nearestExam]);
 
   // Handlers
   const handleAddGoal = (e: React.FormEvent) => {
     e.preventDefault();
     if (!goalTitle.trim()) return;
+    if (goalStartTime && goalEndTime && goalEndTime <= goalStartTime) {
+      setGoalFormError('结束时间要晚于开始时间');
+      return;
+    }
+    setGoalFormError('');
     const nextGoal: StudyGoal = {
       id: uid('goal'),
       date: selectedDate,
@@ -270,6 +306,7 @@ export function App() {
     e.target.value = '';
     const goalId = pendingPhotoGoalId;
     if (!file || !goalId) return;
+    if (uploadingGoalId !== null) return; // 全 App 同一时间只传一张，防共享索引竞态丢照片
     const goal = store.goals.find((g) => g.id === goalId);
     if (!goal) return;
     setUploadingGoalId(goalId);
@@ -364,7 +401,18 @@ export function App() {
   };
 
   if (!unlocked) {
-    return <LockScreen onUnlock={handleUnlock} />;
+    return (
+      <LockScreen
+        initialMode={passcodeHash ? 'unlock' : 'setup'}
+        expectedHash={passcodeHash ?? BUILTIN_PASSCODE_SHA256}
+        onUnlock={handleUnlock}
+        onSetup={(hash, remember) => {
+          setStoredPasscodeHash(hash);
+          setPasscodeHash(hash);
+          handleUnlock(remember);
+        }}
+      />
+    );
   }
 
   return (
@@ -485,6 +533,7 @@ export function App() {
           <BackupTab
             store={store}
             photos={photoIndex}
+            photosError={photoIndexError}
             onOpenPhoto={setLightboxUrl}
             onImportStore={(next) => setStore(next)}
             onClearAll={() => setStore(createEmptyStore())}
@@ -506,7 +555,7 @@ export function App() {
 
             <div className="grid-12">
               {/* 3-Exam Schedule & Countdown Strip (4/4/4) */}
-              {sortedExams.map((exam, index) => {
+              {sortedExams.map((exam) => {
                 const examDateInfo = formatChineseDate(exam.examDate);
                 const statusLabel =
                   exam.daysLeft > 0
@@ -514,7 +563,7 @@ export function App() {
                     : exam.daysLeft === 0
                     ? '今日考试'
                     : '已结束';
-                const isNearest = index === 0 && exam.daysLeft >= 0;
+                const isNearest = exam.id === nearestExam?.id;
 
                 return (
                   <div
@@ -602,7 +651,10 @@ export function App() {
                       type="time"
                       className="input-field tabular"
                       value={goalStartTime}
-                      onChange={(e) => setGoalStartTime(e.target.value)}
+                      onChange={(e) => {
+                        setGoalStartTime(e.target.value);
+                        setGoalFormError('');
+                      }}
                       style={{ width: 108 }}
                       title="开始时间"
                       aria-label="开始时间"
@@ -612,7 +664,10 @@ export function App() {
                       type="time"
                       className="input-field tabular"
                       value={goalEndTime}
-                      onChange={(e) => setGoalEndTime(e.target.value)}
+                      onChange={(e) => {
+                        setGoalEndTime(e.target.value);
+                        setGoalFormError('');
+                      }}
                       style={{ width: 108 }}
                       title="结束时间"
                       aria-label="结束时间"
@@ -621,6 +676,11 @@ export function App() {
                       <Plus size={14} /> 添加目标
                     </button>
                   </div>
+                  {goalFormError && (
+                    <div style={{ fontSize: 12, color: 'var(--negative)', marginTop: 8 }}>
+                      {goalFormError}
+                    </div>
+                  )}
                 </form>
 
                 {dayGoals.length > 0 && (
@@ -787,7 +847,7 @@ export function App() {
                             className="tiny-icon-btn"
                             title={photoUrls.length > 0 ? '再传一张照片' : '上传照片'}
                             onClick={() => handlePhotoButton(goal.id)}
-                            disabled={uploadingGoalId === goal.id}
+                            disabled={uploadingGoalId !== null}
                           >
                             <Camera size={14} />
                           </button>

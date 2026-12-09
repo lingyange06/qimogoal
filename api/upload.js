@@ -11,14 +11,21 @@ function sendJson(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
-// 读共享照片索引（所有手机都通过 /api/photos 读它）
+// 读共享照片索引（所有手机都通过 /api/photos 读它）。
+// 只有"索引还不存在"才返回 []；索引存在但读不到/解析失败就抛错，
+// 调用方绝不能拿 [] 去覆盖写回，否则一次抖动就能清空整个照片画廊。
 async function readIndex() {
   const { blobs } = await list({ prefix: INDEX_PATH });
   const found = blobs.find((b) => b.pathname === INDEX_PATH);
   if (!found) return [];
   const r = await fetch(`${found.url}?v=${Date.now()}`);
-  if (!r.ok) return [];
-  const data = await r.json();
+  if (!r.ok) throw new Error('索引读取失败');
+  let data;
+  try {
+    data = await r.json();
+  } catch {
+    throw new Error('索引解析失败');
+  }
   return Array.isArray(data.photos) ? data.photos : [];
 }
 
@@ -32,7 +39,12 @@ export default async function handler(req, res) {
     });
   }
 
-  const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
+  let body;
+  try {
+    body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
+  } catch {
+    return sendJson(res, 400, { error: '请求格式不对' });
+  }
   const { image, goalId, date, title, subject } = body;
   if (typeof image !== 'string' || !image.startsWith('data:image/')) {
     return sendJson(res, 400, { error: '没有收到图片' });
@@ -69,21 +81,33 @@ export default async function handler(req, res) {
     createdAt: new Date().toISOString(),
   };
 
-  // 追加到共享索引：单人使用，直接读改写；按 URL 去重防重复提交，索引只保留最近 1000 条防无限变大
+  // 追加到共享索引：读改写；按 URL 去重防重复提交，索引只保留最近 1000 条防无限变大
   // （被截掉的老记录只是不在列表里显示，照片文件本身还留在 Blob 里）
-  try {
-    const photos = await readIndex();
-    if (!photos.some((p) => p.url === entry.url)) photos.push(entry);
-    const capped = photos.slice(-1000);
-    await put(INDEX_PATH, JSON.stringify({ photos: capped }), {
-      access: 'public',
-      contentType: 'application/json',
-      addRandomSuffix: false,
-      // 索引文件每次都要覆盖旧的：不加 allowOverwrite，第二次上传就会报 "blob already exists"
-      allowOverwrite: true,
+  // 写完重读校验：两边同时上传时，后写者可能覆盖先写者，校验不到就重试，最多 3 次
+  let indexed = false;
+  let lastError = null;
+  for (let attempt = 0; attempt < 3 && !indexed; attempt++) {
+    try {
+      const photos = await readIndex();
+      if (!photos.some((p) => p.url === entry.url)) photos.push(entry);
+      const capped = photos.slice(-1000);
+      await put(INDEX_PATH, JSON.stringify({ photos: capped }), {
+        access: 'public',
+        contentType: 'application/json',
+        addRandomSuffix: false,
+        // 索引文件每次都要覆盖旧的：不加 allowOverwrite，第二次上传就会报 "blob already exists"
+        allowOverwrite: true,
+      });
+      const check = await readIndex();
+      indexed = check.some((p) => p.url === entry.url);
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  if (!indexed) {
+    return sendJson(res, 500, {
+      error: '写索引失败，请重试' + (lastError?.message ? `（${lastError.message}）` : ''),
     });
-  } catch (e) {
-    return sendJson(res, 500, { error: '写索引失败：' + (e?.message || e) });
   }
 
   return sendJson(res, 200, { url: blob.url, entry });

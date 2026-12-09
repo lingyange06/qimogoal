@@ -1,11 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Download, Upload, RotateCcw } from 'lucide-react';
 import type { PhotoRecord, PlanStore } from '../types';
-import { formatChineseDate, formatDateKey } from '../storage';
+import { FIXED_EXAMS, formatChineseDate, formatDateKey } from '../storage';
 
 interface BackupTabProps {
   store: PlanStore;
   photos: PhotoRecord[];
+  photosError?: string | null;
   onOpenPhoto: (url: string) => void;
   onImportStore: (next: PlanStore) => void;
   onClearAll: () => void;
@@ -15,6 +16,7 @@ interface BackupTabProps {
 export const BackupTab: React.FC<BackupTabProps> = ({
   store,
   photos,
+  photosError,
   onOpenPhoto,
   onImportStore,
   onClearAll,
@@ -22,6 +24,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [confirmAction, setConfirmAction] = useState<'clear' | 'reset' | null>(null);
 
   // 照片按日期归档：最新一天在最上面，同张图只出现一次
   const photosByDate = useMemo(() => {
@@ -47,7 +50,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({
     a.href = url;
     a.download = `plan-backup-${formatDateKey(new Date())}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 100);
     setMessage({ type: 'ok', text: '已导出当前全部备考数据为 JSON 文件。' });
   };
 
@@ -61,7 +64,14 @@ export const BackupTab: React.FC<BackupTabProps> = ({
         if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.goals)) {
           throw new Error('Invalid format');
         }
-        onImportStore({ ...parsed, isDemoData: false });
+        // 和 loadStore 同一套归一化：缺 exams 就用默认三门，脏目标直接丢掉，不让白屏
+        const exams =
+          Array.isArray(parsed.exams) && parsed.exams.length > 0 ? parsed.exams : FIXED_EXAMS;
+        const goals = (parsed.goals as unknown[]).filter(
+          (g): g is PlanStore['goals'][number] =>
+            !!g && typeof g === 'object' && typeof (g as { id?: unknown }).id === 'string' && typeof (g as { date?: unknown }).date === 'string'
+        );
+        onImportStore({ ...parsed, exams, goals, isDemoData: false });
         setMessage({ type: 'ok', text: '数据导入成功，已恢复你的备考记录。' });
       } catch {
         setMessage({ type: 'err', text: '导入失败：文件格式不是有效的 Plan 备份 JSON。' });
@@ -137,7 +147,9 @@ export const BackupTab: React.FC<BackupTabProps> = ({
           <p>每天上传的任务照片都在这里，按日期归档；照片文件存在 Vercel Blob，点开看大图。</p>
         </div>
         <div className="settings-panel">
-          {photosByDate.length === 0 ? (
+          {photosError ? (
+            <div style={{ fontSize: 13, color: 'var(--negative)' }}>{photosError}</div>
+          ) : photosByDate.length === 0 ? (
             <div style={{ fontSize: 13, color: 'var(--subtle)' }}>还没有上传过照片。</div>
           ) : (
             photosByDate.map(([date, list]) => (
@@ -192,10 +204,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({
             type="button"
             className="ghost-btn"
             style={{ height: 36, padding: '0 14px', color: 'var(--negative)' }}
-            onClick={() => {
-              onClearAll();
-              setMessage({ type: 'ok', text: '已清空所有数据，现在可以开始记录你的真实备考计划。' });
-            }}
+            onClick={() => setConfirmAction('clear')}
           >
             清空全部数据（从零开始）
           </button>
@@ -203,14 +212,51 @@ export const BackupTab: React.FC<BackupTabProps> = ({
             type="button"
             className="ghost-btn"
             style={{ height: 36, padding: '0 14px' }}
-            onClick={() => {
-              onResetDemo();
-              setMessage({ type: 'ok', text: '已恢复示例数据。' });
-            }}
+            onClick={() => setConfirmAction('reset')}
           >
             <RotateCcw size={14} /> 恢复示例数据
           </button>
         </div>
+        {confirmAction && (
+          <div
+            className="demo-strip"
+            style={{
+              marginTop: 12,
+              borderColor: 'var(--negative)',
+              color: 'var(--pill-negative-ink)',
+              background: 'var(--pill-negative-bg)',
+            }}
+          >
+            <span>
+              {confirmAction === 'clear'
+                ? '确定要清空全部数据吗？所有目标和打勾都会消失，无法恢复。'
+                : '确定要恢复示例数据吗？现在的全部数据会被示例覆盖。'}
+            </span>
+            <button
+              type="button"
+              className="demo-strip-btn"
+              onClick={() => {
+                if (confirmAction === 'clear') {
+                  onClearAll();
+                  setMessage({ type: 'ok', text: '已清空所有数据，现在可以开始记录你的真实备考计划。' });
+                } else {
+                  onResetDemo();
+                  setMessage({ type: 'ok', text: '已恢复示例数据。' });
+                }
+                setConfirmAction(null);
+              }}
+            >
+              确定
+            </button>
+            <button
+              type="button"
+              className="demo-strip-btn"
+              onClick={() => setConfirmAction(null)}
+            >
+              取消
+            </button>
+          </div>
+        )}
       </section>
 
       <section className="settings-section">

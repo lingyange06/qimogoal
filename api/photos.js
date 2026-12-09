@@ -17,15 +17,24 @@ export default async function handler(req, res) {
     res.end(JSON.stringify({ photos: [], unconfigured: true }));
     return;
   }
-  const { blobs } = await list({ prefix: INDEX_PATH });
-  const found = blobs.find((b) => b.pathname === INDEX_PATH);
-  if (!found) {
+  try {
+    const { blobs } = await list({ prefix: INDEX_PATH });
+    const found = blobs.find((b) => b.pathname === INDEX_PATH);
+    if (!found) {
+      res.status(200).setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ photos: [] }));
+      return;
+    }
+    const r = await fetch(`${found.url}?v=${Date.now()}`);
+    if (!r.ok) throw new Error('索引读取失败');
+    const data = await r.json();
     res.status(200).setHeader('content-type', 'application/json');
-    res.end(JSON.stringify({ photos: [] }));
-    return;
+    res.end(JSON.stringify({ photos: Array.isArray(data.photos) ? data.photos : [] }));
+  } catch (e) {
+    // 读失败也要明说，别让前端以为一张照片都没有
+    res.status(500).setHeader('content-type', 'application/json');
+    res.end(
+      JSON.stringify({ photos: [], error: '照片列表读取失败，请稍后刷新' + (e?.message ? `（${e.message}）` : '') })
+    );
   }
-  const r = await fetch(`${found.url}?v=${Date.now()}`);
-  const data = await r.json();
-  res.status(200).setHeader('content-type', 'application/json');
-  res.end(JSON.stringify({ photos: Array.isArray(data.photos) ? data.photos : [] }));
 }

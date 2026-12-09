@@ -57,13 +57,30 @@ export async function uploadPhoto(
   return data.entry as PhotoRecord;
 }
 
-// 读共享照片索引：任何手机打开网站都能看到已上传的照片
-export async function fetchPhotoIndex(): Promise<{ photos: PhotoRecord[]; unconfigured: boolean }> {
-  const res = await fetch('/api/photos', { cache: 'no-store' });
-  if (!res.ok) return { photos: [], unconfigured: false };
+// 读共享照片索引：任何手机打开网站都能看到已上传的照片。
+// 读失败时带回 error，让界面能说"读失败了"而不是假装一张照片都没有。
+export async function fetchPhotoIndex(): Promise<{
+  photos: PhotoRecord[];
+  unconfigured: boolean;
+  error?: string;
+}> {
+  let res: Response;
+  try {
+    res = await fetch('/api/photos', { cache: 'no-store' });
+  } catch {
+    return { photos: [], unconfigured: false, error: '照片列表读取失败，请检查网络后刷新' };
+  }
   const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return {
+      photos: [],
+      unconfigured: false,
+      error: typeof data.error === 'string' ? data.error : '照片列表读取失败，请稍后刷新',
+    };
+  }
   return {
     photos: Array.isArray(data.photos) ? (data.photos as PhotoRecord[]) : [],
     unconfigured: Boolean(data.unconfigured),
+    error: typeof data.error === 'string' ? data.error : undefined,
   };
 }

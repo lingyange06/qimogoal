@@ -29,7 +29,9 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ todayKey, exams, goals
   // 热力图：从今天到最后一门考试那天，按周排列（行=周，列=周一到周日）
   const heatmap = useMemo(() => {
     const start = todayKey;
-    const end = sortedExams.length > 0 ? sortedExams[sortedExams.length - 1].examDate : todayKey;
+    // 最后一门考完后也别让区间变空：结束日至少是今天
+    const lastExam = sortedExams.length > 0 ? sortedExams[sortedExams.length - 1].examDate : todayKey;
+    const end = lastExam > todayKey ? lastExam : todayKey;
     const doneByDate = new Map<string, { done: number; total: number }>();
     for (const g of goals) {
       if (g.date < start || g.date > end) continue;
